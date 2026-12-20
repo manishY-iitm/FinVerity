@@ -46,4 +46,9 @@
 - [x] **Task 6 (Evaluation)**: Added `backend/tests/test_ai_evaluation.py` testing extraction accuracy, tables/bboxes, OCR errors, `null` honesty, arithmetic/conflict validation, explanation separation, citation attribution, hallucination rejection, and prompt-injection defense.
 - [x] **Task 7 (Boundary)**: Strictly avoided modifying `frontend/` or Codex's `backend/app/{api,database,schemas,reconciliation,main.py}`. Callable interfaces exported from `backend/app/document_ai/__init__.py` and `backend/app/agents/__init__.py`.
 
+## Contributor (Frontend)
+
+- [x] Added Newsreader to the landing page and strengthened the particle flow, pointer response and keyboard-accessible ripple control. Motion still pauses offscreen and respects reduced-motion preferences.
+- [x] Added the invoice split view with live balance summaries and payment evidence. Sorting, filtering, bulk selection and CSV export remain available in Table view. Verified the demo workflow in Edge at desktop and mobile widths, plus lint, unit tests and the production build.
+
 ## BLOCKERS / CONTRACT REQUESTS

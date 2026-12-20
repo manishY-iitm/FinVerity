@@ -5,6 +5,7 @@ import { AppErrorBoundary } from './components/AppErrorBoundary';
 import '@fontsource-variable/geist';
 import './index.css';
 import './theme.css';
+import './workspace-polish.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

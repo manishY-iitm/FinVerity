@@ -329,7 +329,7 @@ export default function App() {
             )}
 
             {page === 'invoices' && (blockedAllocation ?? (batch ? (
-              allocationData ? <AllocationInvoices key={`${viewKey}:${route}`} data={allocationData} documents={batch.documents} initialInvoice={query.get('invoice')} />
+              allocationData ? <AllocationInvoices key={`${viewKey}:${route}`} data={allocationData} documents={batch.documents} initialInvoice={query.get('invoice')} asOfDate={currentRun?.as_of_date} />
                 : <InvoiceRegister key={`${viewKey}:${route}`} records={batch.results} documents={batch.documents} onOpen={openRecord} initialQuery={query.get('invoice')} />
             ) : empty))}
 

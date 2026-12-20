@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowDownRight, ArrowRight, Check, FileText, Landmark, Pause, Play, ShieldCheck } from 'lucide-react';
+import { ArrowDown, ArrowDownRight, ArrowRight, Check, FileText, Landmark, Pause, Play, ShieldCheck, Waves } from 'lucide-react';
 import { LedgerParticleField, type LedgerScene } from './LedgerParticleField';
 import ledgerFold from '../assets/ledger-fold.webp';
+import '@fontsource-variable/newsreader/wght.css';
+import '@fontsource-variable/newsreader/wght-italic.css';
 import './welcome.css';
 
 const scenes: { key: LedgerScene; label: string; description: string }[] = [
@@ -50,6 +52,7 @@ export function Welcome() {
   const [active, setActive] = useState(0);
   const [scene, setScene] = useState<LedgerScene>('all');
   const [paused, setPaused] = useState(false);
+  const [pulse, setPulse] = useState(0);
   const step = workflow[active];
 
   return (
@@ -64,7 +67,7 @@ export function Welcome() {
 
       <main className="editorial-main">
         <section className="editorial-hero" aria-labelledby="page-title">
-          <LedgerParticleField scene={scene} paused={paused} />
+          <LedgerParticleField scene={scene} paused={paused} pulse={pulse} />
           <div className="editorial-hero-inner">
             <div className="editorial-hero-copy">
               <p className="editorial-kicker">Invoice &amp; payment reconciliation</p>
@@ -87,10 +90,13 @@ export function Welcome() {
               </div>
               <p role="status">{scenes.find(({ key }) => scene === key)?.description}</p>
             </div>
-            <button type="button" className="editorial-motion-toggle" onClick={() => setPaused(!paused)}>
-              {paused ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}
-              {paused ? 'Play motion' : 'Pause motion'}
-            </button>
+            <div className="editorial-motion-actions">
+              <button type="button" className="editorial-motion-toggle editorial-pulse" disabled={paused} onClick={() => setPulse((current) => current + 1)}><Waves size={16} aria-hidden="true" /> Send a ripple</button>
+              <button type="button" className="editorial-motion-toggle" onClick={() => setPaused(!paused)}>
+                {paused ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}
+                {paused ? 'Play motion' : 'Pause motion'}
+              </button>
+            </div>
           </div>
         </section>
 

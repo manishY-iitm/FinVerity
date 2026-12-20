@@ -35,7 +35,8 @@ function populate(count: number): Particle[] {
   }));
 }
 
-export function LedgerParticleField({ scene, paused }: { scene: LedgerScene; paused: boolean }) {
+export function LedgerParticleField({ scene, paused, pulse }: { scene: LedgerScene; paused: boolean; pulse: number }) {
+  const sendPulse = useRef<() => void>(() => {});
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const setScene = useRef<(selected: LedgerScene, stopped: boolean) => void>(() => {});
 
@@ -70,9 +71,19 @@ export function LedgerParticleField({ scene, paused }: { scene: LedgerScene; pau
       const palette = colors[Math.round(stage)];
       const first = Math.min(1, stage);
       const second = Math.max(0, stage - 1);
-      const radius = Math.min(width, height) * 0.28;
+      const radius = Math.min(width, height) * 0.36;
       const px = pointer.x * width;
       const py = pointer.y * height;
+
+      if (impulse >= 0) {
+        const ring = radius * impulse * 1.25;
+        context.globalAlpha = (1 - impulse) * 0.36;
+        context.strokeStyle = '#ffb98d';
+        context.lineWidth = 1;
+        context.beginPath();
+        context.arc(px, py, ring, 0, tau);
+        context.stroke();
+      }
 
       for (let band = 0; band < 4; band += 1) {
         context.fillStyle = palette[band];
@@ -83,8 +94,8 @@ export function LedgerParticleField({ scene, paused }: { scene: LedgerScene; pau
           const angle = point.angle + time * (0.13 + (1 - orbit) * 0.15);
           const radiusAll = orbit * (depth > 0.89 ? 0.35 : 1);
           const spiral = radiusAll * 7.1 + (side > 0 ? Math.PI : 0) + shift * (0.66 + orbit);
-          const turn = (depth < 0.73 ? spiral : angle + orbit * 3.4) + time * 0.23;
-          const drift = Math.sin(time * 0.82 + wave) * 0.026;
+          const turn = (depth < 0.73 ? spiral : angle + orbit * 3.4) + time * 0.48;
+          const drift = Math.sin(time * 1.35 + wave) * 0.040;
           const xAll = Math.cos(turn) * radiusAll * (1.35 + depth * 0.11);
           const yAll = Math.sin(turn) * radiusAll * 0.58 + xAll * -0.22 + shift * 0.17;
           const xMatched = Math.cos(angle + depth) * orbit * 0.97 + side * orbit * 0.26;
@@ -101,13 +112,14 @@ export function LedgerParticleField({ scene, paused }: { scene: LedgerScene; pau
             if (distance < radius && distance > 1) {
               const force = Math.pow(1 - distance / radius, 2);
               const pulse = impulse < 0 ? 0 : Math.max(0, 1 - Math.abs(distance / radius - impulse * 1.35) * 5) * (1 - impulse);
-              const push = (force * pointer.pressure * 24 + pulse * 35);
+              const push = (force * pointer.pressure * 72 + pulse * 94);
               x += dx / distance * push;
               y += dy / distance * push;
             }
           }
           const size = (0.59 + depth * 0.75 + band * 0.13) * (mobile ? 0.91 : 1);
-          context.fillRect(x, y, size, size);
+          const streak = band === 3 && i % 28 === 3 ? (1 + Math.sin(time * 1.8 + wave)) * 1.5 : 0;
+          context.fillRect(x, y, size + streak, size);
         }
       }
       context.globalAlpha = 1;
@@ -119,7 +131,7 @@ export function LedgerParticleField({ scene, paused }: { scene: LedgerScene; pau
         const delta = last ? Math.min((timestamp - last) / 1000, 0.055) : 0.028;
         last = timestamp;
         time += delta;
-        stage += (target - stage) * Math.min(1, delta * 5.5);
+        stage += (target - stage) * Math.min(1, delta * 8);
         pointer.x += (pointer.targetX - pointer.x) * Math.min(1, delta * 8);
         pointer.y += (pointer.targetY - pointer.y) * Math.min(1, delta * 8);
         pointer.pressure += (pointer.targetPressure - pointer.pressure) * Math.min(1, delta * 6);
@@ -195,6 +207,12 @@ export function LedgerParticleField({ scene, paused }: { scene: LedgerScene; pau
       locked = stopped;
       sync(true);
     };
+    sendPulse.current = () => {
+      if (locked || reduced.matches) return;
+      pointer.x = pointer.targetX = width < 700 ? 0.62 : 0.71;
+      pointer.y = pointer.targetY = 0.49;
+      impulse = 0;
+    };
     resize();
     visibility.observe(hero);
     dimensions.observe(hero);
@@ -221,6 +239,7 @@ export function LedgerParticleField({ scene, paused }: { scene: LedgerScene; pau
   }, []);
 
   useEffect(() => { setScene.current(scene, paused); }, [scene, paused]);
+  useEffect(() => { if (pulse > 0) sendPulse.current(); }, [pulse]);
 
   return <canvas className="ledger-particle-field" ref={canvasRef} aria-hidden="true" />;
 }
