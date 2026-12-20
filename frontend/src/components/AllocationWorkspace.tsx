@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { ArrowRight, BadgeCheck, FileText, Landmark, Search, Wallet } from 'lucide-react';
-import { allocationOverview } from '../lib/overview';
-import { discrepancyDetails, ledgerTotals, paiseToINR } from '../lib/allocation';
+import { Search } from 'lucide-react';
+import { ledgerTotals, paiseToINR } from '../lib/allocation';
 import { formatDate } from '../lib/format';
 import type { AllocationData } from '../lib/useAllocationLedger';
-import type { AllocationLedger, CandidateReview } from '../types/allocation';
+import type { CandidateReview } from '../types/allocation';
 import type { DocumentRecord } from '../types/contract';
+import { TransactionSplit } from './TransactionSplit';
+import { WorkspaceViewToggle, type WorkspaceView } from './WorkspaceSplit';
 import { AllocationCandidates } from './AllocationCandidates';
 
 const scopes = [
@@ -25,9 +26,11 @@ export function AllocationWorkspace({ data, documents, initial, initialQuery, on
   onReload: () => void;
 }) {
   const [scope, setScope] = useState<typeof scopes[number]['key']>(initial === 'review' ? 'review' : 'all');
+  const [view, setView] = useState<WorkspaceView>('split');
   const [query, setQuery] = useState(initialQuery ?? '');
   const [sort, setSort] = useState<'record' | 'amount' | 'unallocated'>('record');
   const ledger = data.ledger;
+  const totals = ledgerTotals(ledger);
   const lookup = new Map(data.records.bank_transactions.map((record) => [record.txn_id, record]));
   const needle = query.trim().toLowerCase();
   const transactionCount = (fullyMatched: boolean) => ledger.transactions.filter(({ remaining_paise }) => fullyMatched === (remaining_paise === 0)).length;
@@ -47,7 +50,23 @@ export function AllocationWorkspace({ data, documents, initial, initialQuery, on
   allocations.sort((a, b) => sort === 'amount' ? b.amount_paise - a.amount_paise : a.txn_id.localeCompare(b.txn_id) || a.invoice_id.localeCompare(b.invoice_id));
 
   return (
-    <section className="dashboard-panel ledger-panel" aria-label="Allocation ledger">
+    <>
+      <div className="workspace-summary" aria-label="Bank reconciliation totals">
+        <section className="workspace-summary-primary">
+          <p>Unallocated cash</p><strong>{paiseToINR(totals.unallocated)}</strong>
+          <small>{counts.unmatched} bank transactions with cash remaining</small>
+        </section>
+        <dl className="workspace-summary-secondary">
+          <div><dt>Bank credits</dt><dd>{paiseToINR(totals.received)}</dd></div>
+          <div><dt>Confirmed cash</dt><dd>{paiseToINR(totals.confirmed)}</dd></div>
+          <div><dt>Pending review</dt><dd>{counts.review}</dd></div>
+        </dl>
+      </div>
+      <section className="dashboard-panel ledger-panel workspace-workbench" aria-label="Allocation ledger">
+        <header className="panel-heading">
+          <div><h2>Allocation ledger</h2><p>Find bank credits, confirmed allocations, and proposed matches.</p></div>
+          {scope !== 'allocations' && scope !== 'review' && <WorkspaceViewToggle label="Reconciliation view" value={view} onChange={setView} />}
+        </header>
       <div className="ledger-tabbar allocation-tabs" aria-label="Allocation ledger views">
         {scopes.map(({ key, label }) => <button key={key} type="button" aria-pressed={scope === key} onClick={() => { setScope(key); setQuery(''); setSort('record'); }}>{label}<span>{counts[key]}</span></button>)}
       </div>
@@ -72,7 +91,9 @@ export function AllocationWorkspace({ data, documents, initial, initialQuery, on
               </table>
             </div> : <p className="table-note">No confirmed allocations match this search.</p>
           ) : (
-            transactions.length > 0 ? <>
+            transactions.length > 0 ? (view === 'split' ? (
+              <TransactionSplit transactions={transactions} bank={lookup} allocations={ledger.allocations} />
+            ) : <>
               <div className="workspace-table-scroll allocation-primary-table" tabIndex={0} aria-label="Bank transaction balances table" role="region" data-lenis-prevent>
               <table className="workspace-table allocation-table">
                 <thead><tr><th scope="col">Transaction</th><th scope="col">Bank reference</th><th scope="col" className="amount-col">Received</th><th scope="col" className="amount-col">Allocated</th><th scope="col" className="amount-col">Unallocated</th></tr></thead>
@@ -100,64 +121,11 @@ export function AllocationWorkspace({ data, documents, initial, initialQuery, on
                   </li>;
                 })}
               </ul>
-            </> : <p className="table-note">No transactions match this view.</p>
+            </>) : <p className="table-note">No transactions match this view.</p>
           )}
         </>
       )}
-    </section>
-  );
-}
-
-export function AllocationOverview({ ledger }: { ledger: AllocationLedger }) {
-  const totals = ledgerTotals(ledger);
-  const operational = allocationOverview(ledger);
-  const cashShare = totals.received ? Math.round(totals.confirmed * 100 / totals.received) : 0;
-  const priorities = [...ledger.discrepancies].filter(({ code }) =>
-    ['PARTIAL_PAYMENT', 'MISSING_INVOICE', 'OVERDUE_INVOICE', 'DUPLICATE_TRANSACTION', 'AMBIGUOUS_MATCH'].includes(code)
-  ).sort((a, b) => b.amount_paise - a.amount_paise).slice(0, 3);
-  const cards = [
-    { label: 'Total invoiced', value: totals.invoiced, Icon: FileText, color: 'green' },
-    { label: 'Bank credits', value: totals.received, Icon: Landmark, color: 'blue' },
-    { label: 'Confirmed cash', value: totals.confirmed, Icon: BadgeCheck, color: 'green' },
-    { label: 'Open invoice balance', value: totals.open, Icon: Wallet, color: 'amber' },
-  ];
-  const pending = ledger.matches.filter(({ state }) => state === 'PENDING_REVIEW').length;
-  return (
-    <>
-      <dl className="metric-grid" aria-label="Allocation ledger totals">
-        {cards.map(({ label, value, Icon, color }) => (
-          <div key={label} className="dashboard-panel metric-card"><dt><span className="metric-icon" data-tone={color}><Icon size={17} aria-hidden="true" /></span>{label}</dt><dd className="metric-value">{paiseToINR(value)}</dd></div>
-        ))}
-      </dl>
-      <div className="breakdown-grid">
-        <section className="dashboard-panel analytics-panel">
-          <div className="section-heading"><h2>Cash allocation</h2><p>Allocation is based on the confirmed settlement ledger.</p></div>
-          {totals.received > 0 && <div className="allocation-proportion">
-            <p><strong>{cashShare}%</strong> of bank credits allocated</p>
-            <div role="meter" aria-label="Share of bank credits allocated" aria-valuenow={cashShare} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${cashShare}%` }} /></div>
-          </div>}
-          <dl className="review-list">
-            <div><dt>Confirmed allocations</dt><dd>{ledger.allocations.length}</dd></div>
-            <div><dt>Unallocated bank credits</dt><dd>{paiseToINR(totals.unallocated)}</dd></div>
-            <div><dt>Fully matched transactions</dt><dd>{operational.matchRate === null ? '—' : `${operational.matchRate}%`}</dd></div>
-          </dl>
-          <a className="text-action" href="#reconciliation">Open allocation ledger <ArrowRight size={15} /></a>
-        </section>
-        <section className="dashboard-panel analytics-panel">
-          <div className="section-heading"><h2>Review queue</h2><p>Pending candidates don’t contribute to confirmed cash.</p></div>
-          <dl className="review-list">
-            <div><dt>Pending candidates</dt><dd>{pending}</dd></div>
-            <div><dt>Transactions with unallocated cash</dt><dd>{operational.unmatched}</dd></div>
-            <div><dt>Recorded short payments</dt><dd>{paiseToINR(operational.shortPayment)}</dd></div>
-          </dl>
-          {priorities.length > 0 && <ul className="priority-list" aria-label="Priority discrepancies">{priorities.map((item) => (
-            <li key={`${item.record_id}:${item.code}`}>
-              <a href={`#exceptions?record=${encodeURIComponent(item.record_id)}`}><span>{discrepancyDetails[item.code].label}<small>{item.record_id}</small></span><strong>{paiseToINR(item.amount_paise)}</strong></a>
-            </li>
-          ))}</ul>}
-          <a className="text-action" href="#reconciliation?scope=review">Review candidates <ArrowRight size={15} /></a>
-        </section>
-      </div>
+      </section>
     </>
   );
 }

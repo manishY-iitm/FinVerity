@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowRight, Columns3, Download, LayoutPanelLeft, Search, Table2, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, Columns3, Download, Search, X } from 'lucide-react';
 import { paiseToINR } from '../lib/allocation';
 import { downloadRowsCsv } from '../lib/csv';
 import { formatDate } from '../lib/format';
 import type { AllocationData } from '../lib/useAllocationLedger';
 import type { Balance } from '../types/allocation';
 import type { DocumentRecord } from '../types/contract';
+import { revealWorkspaceDetail, WorkspaceRecord, WorkspaceViewToggle, type WorkspaceView } from './WorkspaceSplit';
 import { SourceDocuments } from './WorkspacePanels';
 
 const columns = [
@@ -40,12 +41,12 @@ function InvoiceDetail({ balance, data, documents, onClose, inline = false }: { 
 
   const content = (
     <>
-      <header className="invoice-evidence-header">
+      <header className="workspace-evidence-header">
         <div><p>Invoice details</p><h2 id="invoice-detail-heading">{balance.record_id}</h2><span>{invoiceStatus(balance)}</span></div>
         <div><p>Buyer</p><strong>{invoice?.buyer_name ?? 'Unknown buyer'}</strong></div>
         {!inline && <button type="button" className="icon-button" aria-label="Close invoice details" onClick={onClose}><X size={21} /></button>}
       </header>
-      <dl className="invoice-evidence-totals">
+      <dl className="workspace-evidence-totals">
         <div><dt>Invoice total</dt><dd>{paiseToINR(balance.original_paise)}</dd></div>
         <div><dt>Confirmed cash</dt><dd>{paiseToINR(balance.cash_allocated_paise)}</dd></div>
         <div><dt>Outstanding</dt><dd>{paiseToINR(balance.remaining_paise)}</dd></div>
@@ -84,7 +85,7 @@ export function AllocationInvoices({ data, documents, initialInvoice, asOfDate }
   const [hidden, setHidden] = useState<Column[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [page, setPage] = useState(0);
-  const [mode, setMode] = useState<'split' | 'table'>('split');
+  const [mode, setMode] = useState<WorkspaceView>('split');
   const [open, setOpen] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(initialInvoice ?? null);
   const evidence = useRef<HTMLElement>(null);
@@ -135,14 +136,7 @@ export function AllocationInvoices({ data, documents, initialInvoice, asOfDate }
 
   function openInline(id: string) {
     setFocused(id);
-    if (window.matchMedia('(max-width: 680px)').matches) {
-      requestAnimationFrame(() => {
-        const panel = evidence.current;
-        if (!panel) return;
-        panel.focus({ preventScroll: true });
-        window.scrollTo({ top: panel.getBoundingClientRect().top + window.scrollY - 70, behavior: 'instant' });
-      });
-    }
+    revealWorkspaceDetail(evidence.current);
   }
 
   function toggle(id: string) { setSelected((previous) => previous.includes(id) ? previous.filter((item) => item !== id) : [...previous, id]); }
@@ -164,25 +158,22 @@ export function AllocationInvoices({ data, documents, initialInvoice, asOfDate }
 
   return (
     <>
-      <div className="invoice-summary" aria-label="Invoice position">
-        <section className="invoice-summary-primary">
+      <div className="workspace-summary" aria-label="Invoice position">
+        <section className="workspace-summary-primary">
           <p>Outstanding invoices</p><strong>{paiseToINR(openTotal)}</strong>
           <small>{outstanding.length} invoices with a balance</small>
-          {asOfDate && openTotal > 0 && <div className="invoice-overdue-meter" role="meter" aria-label="Share of outstanding balance overdue" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(overdueTotal / openTotal * 100)}><span style={{width: `${overdueTotal / openTotal * 100}%`}} /></div>}
+          {asOfDate && openTotal > 0 && <div className="workspace-summary-meter" role="meter" aria-label="Share of outstanding balance overdue" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(overdueTotal / openTotal * 100)}><span style={{width: `${overdueTotal / openTotal * 100}%`}} /></div>}
         </section>
-        <dl className="invoice-summary-secondary">
-          <div><dt>Overdue balance</dt><dd>{asOfDate ? paiseToINR(overdueTotal) : '—'}</dd><dd className="invoice-summary-note">{asOfDate ? `${overdue.length} overdue` : 'Run date unavailable'}</dd></div>
-          <div><dt>Other outstanding</dt><dd>{asOfDate ? paiseToINR(openTotal - overdueTotal) : '—'}</dd><dd className="invoice-summary-note">{asOfDate ? `${outstanding.length - overdue.length} invoices` : 'Run date unavailable'}</dd></div>
-          <div><dt>Settled invoices</dt><dd>{data.ledger.invoices.length - outstanding.length}</dd><dd className="invoice-summary-note">of {data.ledger.invoices.length} invoices</dd></div>
+        <dl className="workspace-summary-secondary">
+          <div><dt>Overdue balance</dt><dd>{asOfDate ? paiseToINR(overdueTotal) : '—'}</dd><dd className="workspace-summary-note">{asOfDate ? `${overdue.length} overdue` : 'Run date unavailable'}</dd></div>
+          <div><dt>Other outstanding</dt><dd>{asOfDate ? paiseToINR(openTotal - overdueTotal) : '—'}</dd><dd className="workspace-summary-note">{asOfDate ? `${outstanding.length - overdue.length} invoices` : 'Run date unavailable'}</dd></div>
+          <div><dt>Settled invoices</dt><dd>{data.ledger.invoices.length - outstanding.length}</dd><dd className="workspace-summary-note">of {data.ledger.invoices.length} invoices</dd></div>
         </dl>
       </div>
       <section className="dashboard-panel list-panel invoice-workspace" data-mode={mode}>
         <header className="panel-heading"><div><h2>Invoice register</h2><p>Parsed invoices, confirmed payments, and outstanding balances.</p></div>
           <div className="invoice-view-actions">
-            <div className="invoice-mode-group" role="group" aria-label="Invoice view">
-              <button type="button" aria-pressed={mode === 'split'} onClick={() => setMode('split')}><LayoutPanelLeft size={16} aria-hidden="true" /> Split view</button>
-              <button type="button" aria-pressed={mode === 'table'} onClick={() => setMode('table')}><Table2 size={16} aria-hidden="true" /> Table</button>
-            </div>
+            <WorkspaceViewToggle label="Invoice view" value={mode} onChange={setMode} />
           <button type="button" className="dashboard-button" onClick={exportInvoices} disabled={filtered.length === 0 && !selected.length}><Download size={15} />{selected.length ? `Export ${selected.length} selected` : 'Export CSV'}</button>
           </div>
         </header>
@@ -205,22 +196,19 @@ export function AllocationInvoices({ data, documents, initialInvoice, asOfDate }
         </div>
         {selected.length > 0 && <div className="table-note invoice-selection"><span role="status">{selected.length} selected</span><button type="button" className="text-action" onClick={() => setSelected([])}>Clear selection</button></div>}
         {rows.length ? (mode === 'split' ? (
-          <div className="invoice-split">
-            <div className="invoice-records" data-lenis-prevent>
+          <div className="workspace-split">
+            <div className="workspace-records" data-lenis-prevent>
               <h3>{status || 'Invoices'} <span>{filtered.length}</span></h3>
               <ul>{rows.map((balance) => {
                 const buyer = lookup.get(balance.record_id)?.buyer_name ?? 'Unknown buyer';
                 const initials = buyer.trim().split(/\s+/).slice(0, 2).map((word) => word.charAt(0)).join('').toUpperCase();
                 return <li key={balance.record_id}>
-                  <button type="button" className="invoice-record" aria-pressed={active?.record_id === balance.record_id} aria-controls="invoice-evidence" onClick={() => openInline(balance.record_id)}>
-                    <span className="invoice-monogram" aria-hidden="true">{initials}</span>
-                    <span className="invoice-record-label"><strong>{balance.record_id}</strong><small>{buyer}</small></span>
-                    <span className="invoice-record-amount">{paiseToINR(balance.original_paise)}<small>{invoiceStatus(balance)}</small></span>
-                  </button>
+                  <WorkspaceRecord active={active?.record_id === balance.record_id} controls="invoice-evidence" icon={initials} title={balance.record_id}
+                    subtitle={buyer} value={paiseToINR(balance.original_paise)} status={invoiceStatus(balance)} onSelect={() => openInline(balance.record_id)} />
                 </li>;
               })}</ul>
             </div>
-            <section className="invoice-inline-evidence" id="invoice-evidence" aria-labelledby="invoice-detail-heading" tabIndex={-1} ref={evidence}>
+            <section className="workspace-inline-evidence" id="invoice-evidence" aria-labelledby="invoice-detail-heading" tabIndex={-1} ref={evidence}>
               {active && <InvoiceDetail inline balance={active} data={data} documents={documents} />}
             </section>
           </div>
