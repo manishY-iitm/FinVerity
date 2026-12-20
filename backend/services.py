@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import csv
 import io
+import logging
+import json
 from datetime import date
 from decimal import Decimal
 from typing import Literal
@@ -17,10 +19,14 @@ from .db import (
     DocumentORM,
     FollowUpDraftORM,
     InvoiceORM,
+    ReconciliationLedgerORM,
     ReconciliationResultORM,
     ReconciliationRunORM,
     ResultInvoiceORM,
 )
+from .app.reconciliation.allocation import AT_RISK
+from .app.reconciliation.ledger import index_records, paise, reconcile_ledger
+from .app.schemas.ledger import ReconciliationResult
 from .document_pipeline import ParsedDocumentResult
 from .fuzzy import normalize_name
 from .llm_service import generate_followup
@@ -34,7 +40,8 @@ from .validators import (
     is_valid_gstin,
 )
 
-ENGINE_VERSION = "reconova-2.0"
+ENGINE_VERSION = "finverity-2.1"
+logger = logging.getLogger("uvicorn.error.finverity.reconciliation")
 _CSV_FORMULA_PREFIX = ("=", "+", "-", "@", "\t", "\r")
 
 
@@ -80,17 +87,27 @@ def persist_reconciliation_run(
     bank_doc: tuple[VerifiedUpload, ParsedDocumentResult] | None = None,
     actor: str = "system:reconciler",
 ) -> ReconciliationRunORM:
+    invoice_index, bank_index = index_records(invoices, credits)
+    total_invoiced = sum((inv.taxable_amount + inv.gst_amount for inv in invoices), Decimal(0))
+    total_received = sum((txn.amount for txn in credits), Decimal(0))
+    if max(total_invoiced, total_received) >= Decimal("1000000000000"):
+        raise ValueError("Run monetary totals exceed the storage limit.")
     response = reconcile(invoices, credits, as_of=as_of_date)
     dup_utrs = detect_duplicate_utrs(credits)
+    amount_at_risk = sum((
+        sum((invoice_index[iid].taxable_amount + invoice_index[iid].gst_amount for iid in row.invoice_ids), Decimal(0))
+        - (bank_index[row.txn_id].amount if row.txn_id else Decimal(0))
+        for row in response.results if row.status in AT_RISK
+    ), Decimal(0))
 
     run = ReconciliationRunORM(
         label=label[:200],
         as_of_date=as_of_date,
         engine_version=ENGINE_VERSION,
         status="COMPLETED",
-        total_invoiced=_d(response.summary.total_invoiced),
-        total_received=_d(response.summary.total_received),
-        amount_at_risk=_d(response.summary.amount_at_risk),
+        total_invoiced=total_invoiced,
+        total_received=total_received,
+        amount_at_risk=amount_at_risk,
         summary_json=response.summary.model_dump(mode="json"),
     )
     session.add(run)
@@ -179,6 +196,21 @@ def persist_reconciliation_run(
             )
         )
 
+    ledger = reconcile_ledger(invoices, credits, as_of=as_of_date,
+                              documents={"invoice": inv_doc_id, "bank_transaction": bank_doc_id})
+    # Keep exact decimal source data beside the integer ledger for review replay.
+    records = {
+        "invoices": [{**inv.model_dump(mode="json"), "document_id": inv_doc_id,
+                      "flags": invoice_flags_by_id[inv.invoice_id]} for inv in invoices],
+        "bank_transactions": [{**txn.model_dump(mode="json"), "document_id": bank_doc_id,
+                               "flags": credit_flags_by_id[txn.txn_id]} for txn in credits],
+    }
+    session.add(ReconciliationLedgerORM(run_id=run.id, revision=ledger.revision,
+                                        result_json={"result": ledger.model_dump(mode="json"), "records": records}))
+    confirmed = {}
+    for payment in ledger.allocations:
+        confirmed.setdefault(payment.txn_id, {})[payment.invoice_id] = payment.amount_paise
+
     for item in response.results:
         item_flags: list[str] = []
         for iid in item.invoice_ids:
@@ -189,8 +221,16 @@ def persist_reconciliation_run(
             item_flags.append("MSME_45DAY_OVERDUE")
         unique_flags = sorted(set(item_flags))
 
+        verified = confirmed.get(item.txn_id, {})
+        if item.txn_id and item.invoice_ids and (
+            set(verified) != set(item.invoice_ids) or sum(verified.values()) != paise(bank_index[item.txn_id].amount)
+        ):
+            unique_flags = sorted({*unique_flags, "LEDGER_REVIEW_REQUIRED"})
+        taxable = sum((invoice_index[iid].taxable_amount for iid in item.invoice_ids), Decimal(0))
+        gst = sum((invoice_index[iid].gst_amount for iid in item.invoice_ids), Decimal(0))
+        received = bank_index[item.txn_id].amount if item.txn_id else Decimal(0)
         solver_used = _infer_solver(item)
-        review_state = "PENDING_REVIEW" if ("DUPLICATE_UTR" in unique_flags or "INVALID_GSTIN" in unique_flags) else _default_review_state(item)
+        review_state = "PENDING_REVIEW" if set(unique_flags) & {"DUPLICATE_UTR", "INVALID_GSTIN", "LEDGER_REVIEW_REQUIRED"} else _default_review_state(item)
 
         orm_res = ReconciliationResultORM(
             run_id=run.id,
@@ -205,11 +245,11 @@ def persist_reconciliation_run(
             utr=item.utr,
             txn_date=item.txn_date,
             narration=item.narration,
-            taxable_amount=_d(item.taxable_amount),
-            gst_amount=_d(item.gst_amount),
-            amount_expected=_d(item.amount_expected),
-            amount_received=_d(item.amount_received),
-            variance_amount=_d(item.variance_amount),
+            taxable_amount=taxable,
+            gst_amount=gst,
+            amount_expected=taxable + gst,
+            amount_received=received,
+            variance_amount=taxable + gst - received,
             days_overdue=item.days_overdue,
             msme_45day_alert=item.days_overdue > 45,
             reason_short=item.reason_short,
@@ -256,6 +296,9 @@ def persist_reconciliation_run(
     )
     session.commit()
     session.refresh(run)
+    logger.info(json.dumps({"event": "reconciliation.completed", "run_id": run.id,
+                            "invoice_count": len(invoices), "transaction_count": len(credits),
+                            "allocation_count": len(ledger.allocations), "discrepancy_count": len(ledger.discrepancies)}))
     return run
 
 
@@ -345,6 +388,12 @@ def apply_human_review(
     if row is None:
         raise LookupError("Reconciliation result not found.")
 
+    ledger_exists = session.get(ReconciliationLedgerORM, row.run_id) is not None
+    if ledger_exists and (
+        (action == "APPROVE" and "LEDGER_REVIEW_REQUIRED" in row.flags_json)
+        or (action == "OVERRIDE" and new_invoice_ids is not None and new_invoice_ids != row.invoice_ids_json)
+    ):
+        raise ValueError("Review this allocation in the versioned run ledger.")
     before = {
         "review_state": row.review_state,
         "invoice_ids": row.invoice_ids_json,
@@ -516,3 +565,25 @@ def list_audit_events(session: Session, run_id: str) -> list[AuditEventORM]:
             .order_by(desc(AuditEventORM.id))
         )
     )
+
+
+def export_ledger_csv(session: Session, run_id: str, ledger: ReconciliationResult) -> str:
+    """Export edges, open balances and evidence IDs in one normalized report."""
+    stream = io.StringIO(newline="")
+    writer = csv.writer(stream)
+    writer.writerow(["Record Type", "Record ID", "Invoice ID", "Original Paise", "Cash Paise",
+                     "Adjustment Paise", "Remaining Paise", "Discrepancy Code", "Evidence Record IDs"])
+    for allocation in ledger.allocations:
+        writer.writerow(["ALLOCATION", _escape_csv(allocation.txn_id), _escape_csv(allocation.invoice_id),
+                         "", allocation.amount_paise, "", "", "", ""])
+    for kind, balances in (("INVOICE", ledger.invoices), ("TRANSACTION", ledger.transactions)):
+        for row in balances:
+            writer.writerow([kind, _escape_csv(row.record_id), "", row.original_paise, row.cash_allocated_paise,
+                             row.adjustment_paise, row.remaining_paise, "", ""])
+    for item in ledger.discrepancies:
+        writer.writerow(["DISCREPANCY", _escape_csv(item.record_id), "", "", "", "", item.amount_paise,
+                         item.code, _escape_csv("; ".join(ref.record_id for ref in item.evidence))])
+    session.add(AuditEventORM(run_id=run_id, actor="reviewer:local", action="EXPORTED",
+                              after_state={"view": "ledger", "revision": ledger.revision}))
+    session.commit()
+    return stream.getvalue()

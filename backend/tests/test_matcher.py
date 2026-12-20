@@ -6,9 +6,10 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 
-from backend.main import DEMO_DATE, DEMO_DIR, app, parse_rows
-from backend.matcher import reconcile
-from backend.models import BankCredit, Invoice, Status
+from backend.app.api.routes import DEMO_DATE, DEMO_DIR, parse_rows
+from backend.app.main import app
+from backend.app.reconciliation.matcher import reconcile
+from backend.app.schemas.models import BankCredit, Invoice, Status
 
 
 def invoice(identifier, *, taxable=100, gst=18, due=date(2026, 11, 5)):
@@ -149,3 +150,69 @@ class APITests(IsolatedAsyncioTestCase):
                     self.assertEqual(parse_qs(urlsplit(draft["wa_link"]).query)["text"], [draft["whatsapp_text"]])
                     messages.add(draft["whatsapp_text"])
             self.assertEqual(len(messages), 3)
+
+
+class AllocationLedgerTests(TestCase):
+    def test_seeded_ground_truth_and_conservation(self):
+        from backend.app.reconciliation.benchmark import AS_OF, synthetic_batch
+        from backend.app.reconciliation.ledger import reconcile_ledger
+
+        for seed in range(12):
+            with self.subTest(seed=seed):
+                invoices, credits, truth, discrepancies = synthetic_batch(seed)
+                result = reconcile_ledger(invoices, credits, as_of=AS_OF)
+                self.assertEqual(result, reconcile_ledger(invoices[::-1], credits[::-1], as_of=AS_OF))
+                self.assertEqual({(a.txn_id, a.invoice_id, a.amount_paise) for a in result.allocations}, truth)
+                self.assertEqual({(d.code, d.record_id, d.amount_paise) for d in result.discrepancies}, discrepancies)
+                for row in result.invoices + result.transactions:
+                    self.assertEqual(row.original_paise, row.cash_allocated_paise + row.adjustment_paise + row.remaining_paise)
+                self.assertEqual(sum(row.cash_allocated_paise for row in result.invoices),
+                                 sum(row.cash_allocated_paise for row in result.transactions))
+                self.assertEqual({match.cardinality for match in result.matches},
+                                 {"ONE_TO_ONE", "ONE_TO_MANY", "MANY_TO_ONE", "MANY_TO_MANY"})
+
+    def test_graph_uniqueness_against_exhaustive_integer_allocations(self):
+        from itertools import product
+        from backend.app.reconciliation.graph_matching import unique_maximum_flow
+
+        edges = list(product(("t1", "t2"), ("i1", "i2")))
+        for mask in range(1, 16):
+            pairs = [edge for index, edge in enumerate(edges) if mask & (1 << index)]
+            for caps in product(range(1, 4), repeat=4):
+                bank, bills = dict(zip(("t1", "t2"), caps[:2])), dict(zip(("i1", "i2"), caps[2:]))
+                feasible = []
+                for amounts in product(range(4), repeat=len(pairs)):
+                    candidate = dict(zip(pairs, amounts))
+                    if all(sum(a for (t, _), a in candidate.items() if t == txn) <= cap for txn, cap in bank.items()) and all(
+                        sum(a for (_, i), a in candidate.items() if i == inv) <= cap for inv, cap in bills.items()
+                    ):
+                        feasible.append((sum(amounts), {edge: a for edge, a in candidate.items() if a}))
+                best = max(amount for amount, _ in feasible)
+                optima = [allocations for volume, allocations in feasible if volume == best]
+                self.assertEqual(unique_maximum_flow(pairs, bank, bills), optima[0] if len(optima) == 1 else None)
+
+    def test_fuzzy_subset_stays_exact_and_tds_requires_review(self):
+        from backend.app.reconciliation.ledger import reconcile_ledger
+
+        a = invoice("A", taxable="100.03", gst="18.01")
+        b = invoice("B", taxable="200.04", gst="36.01")
+        payment = credit("t", "354.09", payer="Test Industral Works")
+        result = reconcile_ledger([a, b], [payment], as_of=DEMO_DATE)
+        self.assertEqual({(row.invoice_id, row.amount_paise) for row in result.allocations},
+                         {("A", 11804), ("B", 23605)})
+        tds = reconcile_ledger([a], [credit("t", "116.04", narration="NEFT A")], as_of=DEMO_DATE)
+        self.assertEqual(tds.allocations, [])
+        self.assertEqual(tds.matches[0].reason, "POSSIBLE_TDS")
+        self.assertEqual(tds.matches[0].adjustments[0].amount_paise, 200)
+
+    def test_duplicate_identifiers_are_invalid_and_duplicate_utrs_are_held(self):
+        from backend.app.reconciliation.ledger import reconcile_ledger
+
+        with self.assertRaisesRegex(ValueError, "Duplicate invoice_id"):
+            reconcile_ledger([invoice("A"), invoice("a")], [], as_of=DEMO_DATE)
+        first = credit("T1", 118, narration="NEFT A").model_copy(update={"utr": "U123"})
+        second = credit("T2", 118, narration="NEFT A").model_copy(update={"utr": "u123"})
+        result = reconcile_ledger([invoice("A")], [first, second], as_of=DEMO_DATE)
+        self.assertEqual(result.allocations, [])
+        self.assertEqual({item.record_id for item in result.discrepancies if item.code == "DUPLICATE_TRANSACTION"},
+                         {"T1", "T2"})

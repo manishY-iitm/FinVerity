@@ -2,13 +2,24 @@
 
 ## Codex (Backend)
 
-- [x] All four endpoints follow CONTRACT.md. Start from the repo root with `python -m uvicorn backend.main:app --port 8000` after installing `backend/requirements.txt`. CORS allows localhost and 127.0.0.1 on port 5173.
+- [x] All four endpoints follow CONTRACT.md. Start from the repo root with `python -m uvicorn backend.app.main:app --port 8000` after installing `backend/requirements.txt`. CORS allows localhost and 127.0.0.1 on port 5173.
 - [x] Demo uses December 20, 2026 and covers all eight statuses across 12 invoices, 10 bank credits, and 11 result rows. Totals are ₹6,02,390 invoiced, ₹4,97,160 received, and ₹1,26,530 at risk. Six results are auto-matched, including likely TDS. Five need review.
 - [x] Uploads use `invoices_file` and `bank_file`. JSON arrays and headed CSV files use the fields shown in the demo fixtures. PDF, PNG, JPEG, and WebP require a configured Gemini or OpenAI key. Each file is capped at 5 MiB and 250 rows. Upload aging uses the current date in India.
 - [x] For Antigravity, money is returned in numeric rupees. `variance_amount` is gross invoice total minus bank receipt, including explained deductions. Use `math_breakdown` to show credit notes, TDS, and the unexplained balance. `UNPAID_OVERDUE` also represents open invoices that are still within terms. Use `days_overdue` to distinguish them. Missing invoices can have `buyer_name: null`, and rows without bank credits use null bank fields.
-- [x] The matcher uses each row once. Partial payments through 75% of invoice value are classified as partial when no allowed TDS rate explains the difference. Larger underpayments go to short-payment review. Lump-sum searches consider two to five invoices and leave buyer pools above 20 eligible invoices for review. Set `credit_note_amount` on the bank row when the note is known.
+- [x] The matcher uses each row once. Partial payments through 75% of invoice value are classified as partial when no allowed TDS rate explains the difference. Larger underpayments go to short-payment review. Lump-sum searches consider two to five invoices for pools of up to 20 eligible invoices. The existing v2 CP-SAT fallback handles larger pools. Set `credit_note_amount` on the bank row when the note is known.
 - [x] Follow-up templates work without keys for both languages and all three tones. The WhatsApp link contains the URL-encoded draft so the user can choose the recipient.
 - [x] Nine tests passed under unittest, including in-process HTTP smoke tests for the demo, upload, and follow-up routes. Live provider calls were unverified. This environment blocked local port binding and PyPI access, and pytest was unavailable in its offline cache. With dev dependencies installed, run `python -m pytest backend/tests -q`.
+
+- [x] Moved API routes, persistence, schemas, and the existing matching passes into `backend/app/`. The legacy `backend.main:app` entry point still loads the same application. Existing database and upload storage paths are preserved. Graph matching is deferred. Pytest passed 30 tests and 13 subtests using in-process HTTP.
+
+
+### Allocation ledger and integration
+
+- [x] Added integer-paise allocations and balances, four matching cardinalities, explicit-reference matching, fuzzy buyer evidence, subset-sum search, and graph flow with an ambiguity check. Duplicate UTRs and unresolved alternatives are held. Pending cash and deductions do not affect confirmed balances.
+- [x] New v2 runs persist a versioned ledger with parsed records, discrepancies and source document references. Candidate reviews enforce invoice and bank capacity, audit the decision, and reject stale revisions. Existing v1 endpoints and legacy v2 response shapes remain available.
+- [x] For Antigravity, use `backend/app/schemas/ledger.py` and the v2 `investigation` response. The report separates recorded discrepancies from items requiring review and includes source record and document IDs. Existing agent functions remain available. The ledger report is deterministic, and an AI narrative adapter for the new schema can use these inputs.
+- [x] For the frontend contributor, [API and schema notes](backend/app/api/LEDGER.md) and [captured synthetic API responses](shared/demo_data/ledger_api_example.json) cover records, allocations, evidence, and review. Use the versioned ledger review route to confirm or override real allocations.
+- [x] The reproducible benchmark (`python -m backend.app.reconciliation.benchmark`) used seeds 0–9, 45 groups per batch, and 500 known allocations. This run measured advanced precision/recall 100%/100%, false match rate 0%, discrepancy Jaccard 100%, and median 3.45 ms per batch. The exact-amount baseline measured 33.3%/10%, 66.7%, 12.5%, and 0.21 ms. These measurements use synthetic fixtures only.
 
 ## Antigravity (Frontend)
 
@@ -18,5 +29,21 @@
 - [x] Sortable reconciliation ledger table with color-coded badges for all 8 statuses, `45d+ MSME Alert` badge when `days_overdue > 45`, null-safe handling (`buyer_name: null`, null bank fields), and `variance_amount` sign aligned to `expected - received`.
 - [x] Right-side Proof Drawer with `math_breakdown` table, plain-English explanation, copyable UTR/bank narration, and Follow-Up Generator (`polite | firm | msme_45day`, `en | hinglish`, `POST /api/followup`, Copy button, safe-URL **Open in WhatsApp** button).
 - [x] Verified clean `npm run build` (`tsc --noEmit && vite build`, 0 errors) and Indian rupee formatting output. Graceful offline/empty/loading/error states work cleanly when FastAPI isn't running.
+
+## Antigravity (`backend/app/document_ai/` + `backend/app/agents/`)
+
+- [x] **Task 1–3 (`backend/app/document_ai/`)**:
+  - `ocr.py` — PyMuPDF text extraction, block bounding boxes (`TextBlock`), table extraction (`ExtractedTable` via `find_tables()`), corrupt-PDF resilience, low-density scanned detection, optional local `tesseract` CLI hook, and documented tool evaluation (PyMuPDF + optional Tesseract + multimodal AI fallback; PaddleOCR/Docling deferred due to cp315/footprint).
+  - `classification.py` — deterministic `INVOICE | BANK_STATEMENT | CREDIT_NOTE | UNKNOWN` classifier with confidence + signals.
+  - `extraction.py` — layout-aware, source-attributed field extraction (`ExtractedField` with `source_text`, `page`, `bbox`, `confidence`); missing fields stay `None` (never fabricated).
+  - `validation.py` — consistency checks (`subtotal + tax != total`), duplicate document SHA-256 detection, invalid/negative amounts, missing-field warnings, duplicate/conflicting UTR detection, and prompt-injection detection & `<UNTRUSTED_DOCUMENT_DATA>` isolation.
+  - `invoice_parser.py` & `bank_parser.py` — unified verified parsing aligned to Codex's `backend/app/schemas/models.py` (`Invoice`, `BankCredit`).
+- [x] **Task 4–5 (`backend/app/agents/`)**:
+  - `investigation.py` — structured `InvestigationReport` separating `confirmed_facts`, `hypotheses`, `missing_information`, `evidence_items`, `recommended_actions`, and optional human-review `clarification_draft`; `overrides_engine_math=False` always. Flags embedded prompt-injection narrations.
+  - `explanation.py` — math-anchored plain-English explanation; optional AI polish rejects unverified digits/currency/percentages.
+  - `draft_generator.py` — human-reviewed WhatsApp/email drafts (`requires_human_approval=True`, `auto_sent=False`).
+  - `assistant.py` — evidence-grounded Q&A assistant (`answer_reconciliation_question`) with `AssistantFilters`, citations, strong non-LLM deterministic fallback, prompt-injection guard, and hallucination rejection on AI wording.
+- [x] **Task 6 (Evaluation)**: Added `backend/tests/test_ai_evaluation.py` testing extraction accuracy, tables/bboxes, OCR errors, `null` honesty, arithmetic/conflict validation, explanation separation, citation attribution, hallucination rejection, and prompt-injection defense.
+- [x] **Task 7 (Boundary)**: Strictly avoided modifying `frontend/` or Codex's `backend/app/{api,database,schemas,reconciliation,main.py}`. Callable interfaces exported from `backend/app/document_ai/__init__.py` and `backend/app/agents/__init__.py`.
 
 ## BLOCKERS / CONTRACT REQUESTS

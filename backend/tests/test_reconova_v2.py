@@ -210,3 +210,86 @@ class TestV2PersistenceAndAuditAPI:
         assert audit_resp.status_code == 200
         actions = {ev["action"] for ev in audit_resp.json()["events"]}
         assert {"UPLOADED", "MATCHED", "APPROVED", "DRAFT_CREATED", "EXPORTED"}.issubset(actions)
+
+
+class TestAllocationLedgerAPI:
+    def test_demo_records_review_conflicts_and_csv(self, tmp_path, monkeypatch):
+        import backend.security as security
+
+        monkeypatch.setattr(security, "STORAGE_ROOT", tmp_path / "storage")
+        init_db(f"sqlite:///{tmp_path / 'ledger.db'}")
+        with TestClient(app) as client:
+            created = client.post("/api/v2/runs", json={"mode": "demo"})
+            assert created.status_code == 200, created.text
+            assert created.headers["X-Request-ID"]
+            run = created.json()
+            run_id = run["run"]["run_id"]
+            url = f"/api/v2/runs/{run_id}"
+            parsed = client.get(f"{url}/records").json()
+            assert len(parsed["invoices"]) == 12
+            assert len(parsed["bank_transactions"]) == 10
+            assert parsed["invoices"][0]["taxable_amount"] == "50000"
+            assert parsed["invoices"][0]["document_id"]
+            ledger = client.get(f"{url}/ledger").json()
+            assert ledger["revision"] == 0
+            assert set(ledger) == {"revision", "invoices", "transactions", "matches", "allocations", "discrepancies"}
+            tds = next(match for match in ledger["matches"] if match["reason"] == "POSSIBLE_TDS")
+            assert tds["state"] == "PENDING_REVIEW"
+            legacy_tds = next(row for row in run["results"] if row["txn_id"] == "TXN-002")
+            assert legacy_tds["review_state"] == "PENDING_REVIEW"
+            legacy_approval = client.post(f"/api/v2/results/{legacy_tds['db_id']}/review",
+                                          json={"action": "APPROVE", "note": "Attempted legacy approval"})
+            assert legacy_approval.status_code == 422
+            assert "versioned run ledger" in legacy_approval.json()["detail"]
+            investigation = client.get(f"{url}/investigation", params={"record_id": "TXN-002"}).json()
+            assert investigation["items_requiring_review"][0]["amount_paise"] == 200000
+            assert investigation["items_requiring_review"][0]["code"] == "UNVERIFIED_TDS"
+            review_url = f"{url}/matches/{tds['candidate_id']}/review"
+            invalid = client.post(review_url, json={
+                "revision": 0, "action": "OVERRIDE",
+                "allocations": [{"txn_id": "TXN-002", "invoice_id": "FV-26-102", "amount_paise": 11600001}],
+            })
+            assert invalid.status_code == 422, invalid.text
+            assert client.get(f"{url}/ledger").json()["revision"] == 0
+            approved = client.post(review_url, json={"revision": 0, "action": "APPROVE", "note": "Confirmed certificate"})
+            assert approved.status_code == 200, approved.text
+            bill = next(row for row in approved.json()["invoices"] if row["record_id"] == "FV-26-102")
+            assert (bill["adjustment_paise"], bill["remaining_paise"]) == (200000, 0)
+            assert client.post(review_url, json={"revision": 0, "action": "REJECT"}).status_code == 409
+            csv_response = client.get(f"{url}/export.csv", params={"view": "ledger"})
+            assert "Cash Paise" in csv_response.text
+            assert "ALLOCATION,TXN-002,FV-26-102" in csv_response.text
+            events = client.get(f"{url}/audit").json()["events"]
+            assert {event["action"] for event in events} >= {"LEDGER_APPROVE", "EXPORTED"}
+
+    def test_ambiguous_allocation_requires_explicit_override(self, tmp_path, monkeypatch):
+        from backend.app.reconciliation.benchmark import AS_OF, add_scenario
+        from backend.app.database.db import get_session
+        from backend.services import persist_reconciliation_run
+
+        invoices, txns = [], []
+        add_scenario(8, "CASE", 10000, invoices, txns, set(), set())
+        init_db(f"sqlite:///{tmp_path / 'ambiguous.db'}")
+        dependency = get_session()
+        try:
+            run = persist_reconciliation_run(next(dependency), label="Ambiguous", as_of_date=AS_OF,
+                                             invoices=invoices, credits=txns)
+        finally:
+            dependency.close()
+        url = f"/api/v2/runs/{run.id}"
+        with TestClient(app) as client:
+            ledger = client.get(f"{url}/ledger").json()
+            assert not ledger["allocations"]
+            match = ledger["matches"][0]
+            assert match["reason"] == "AMBIGUOUS"
+            review_url = f"{url}/matches/{match['candidate_id']}/review"
+            assert client.post(review_url, json={"revision": 0, "action": "APPROVE"}).status_code == 422
+            accepted = client.post(review_url, json={
+                "revision": 0, "action": "OVERRIDE", "allocations": [
+                    {"txn_id": "CASE-T1", "invoice_id": "CASE-I1", "amount_paise": 10000},
+                    {"txn_id": "CASE-T2", "invoice_id": "CASE-I2", "amount_paise": 10000},
+                ],
+            })
+            assert accepted.status_code == 200, accepted.text
+            assert accepted.json()["revision"] == 1
+            assert not accepted.json()["discrepancies"]
