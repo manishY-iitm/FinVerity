@@ -73,4 +73,6 @@
 
 - [x] Softened selected sidebar items and verified contrast in both themes.
 
+- [x] Added soft workflow tab transitions and preserved the invoice flip across steps. Verified keyboard, rapid switching, and reduced motion.
+
 ## BLOCKERS / CONTRACT REQUESTS

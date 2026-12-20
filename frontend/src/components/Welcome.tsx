@@ -101,11 +101,17 @@ export function Welcome() {
                 </button>
               ))}
             </div>
-            <div className="editorial-step" id="editorial-step" aria-live="polite" key={active}>
-              <div>
-                <h2>{step.title}</h2>
-                <p>{step.description}</p>
-                <a className="editorial-text-button" href={step.href}>{step.action} <ArrowRight size={17} aria-hidden="true" /></a>
+            <div className="editorial-step" id="editorial-step">
+              <div className="workflow-copy" aria-live="polite">
+                {workflow.map((item, index) => (
+                  <div key={item.label} aria-hidden={index !== active}>
+                    <h2>{item.title}</h2>
+                    <p>{item.description}</p>
+                    <a className="editorial-text-button" href={item.href} tabIndex={index === active ? 0 : -1}>
+                      {item.action} <ArrowRight size={17} aria-hidden="true" />
+                    </a>
+                  </div>
+                ))}
               </div>
               <button className="proof-flip" type="button" aria-pressed={flipped} onClick={() => setFlipped(!flipped)}>
                 <span className="proof-ticket">
@@ -113,7 +119,7 @@ export function Welcome() {
                     <FileText size={32} /><small>Illustrative invoice</small>
                     <strong>₹28,000</strong><span>INV-1042</span>
                   </span>
-                  <span className="proof-face proof-back" aria-hidden={!flipped}>
+                  <span className="proof-face proof-back" aria-hidden={!flipped} key={step.label}>
                     <Landmark size={28} /><small>Illustrative record</small>
                     <b>{active === 0 && <Check size={17} />}{step.example}</b>
                     {step.entries.map(([label, value]) => (
