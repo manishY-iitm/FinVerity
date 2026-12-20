@@ -109,6 +109,7 @@ button:disabled, select:disabled { cursor: not-allowed; }
   white-space: nowrap; border-radius: 6px; color: var(--muted); font-size: 12px; font-weight: 550;
 }
 .health-button svg { flex-shrink: 0; }
+.health-button[data-health="live"] { width: 36px; padding-inline: 0; }
 .health-button[data-health="offline"] { color: var(--critical); }
 
 .dashboard-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 17px; max-width: 1460px; margin: 0 auto; padding: 29px clamp(17px, 3vw, 40px) 48px; }
@@ -142,6 +143,7 @@ button:disabled, select:disabled { cursor: not-allowed; }
 .run-context { display: flex; align-items: center; justify-content: space-between; gap: 9px 14px; flex-wrap: wrap; padding: 9px 11px 9px 14px; border: 1px solid var(--border); background: #f0f5f4; border-radius: 9px; }
 .run-context-label { display: flex; min-width: 0; align-items: center; gap: 7px 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
 .run-context-label strong { color: var(--ink); font-size: 13px; font-weight: 650; overflow-wrap: anywhere; }
+.run-context-meta { font-size: 12px; }
 .run-context-label time { white-space: nowrap; }
 .run-context select { min-width: 0; min-height: 33px; max-width: min(100%, 245px); flex: 0 1 auto; }
 

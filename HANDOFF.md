@@ -83,4 +83,6 @@
 
 - [x] Refined the workspace run selector, record selection, invoice filters, and empty states. Direct links to data pages now open the latest saved run. Verified responsive views and the workspace search label.
 
+- [x] Replaced the uploaded-files badge with plain run metadata and reduced the live header status to an icon. Verified the offline label and connection retry.
+
 ## BLOCKERS / CONTRACT REQUESTS

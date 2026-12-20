@@ -280,8 +280,12 @@ export default function App() {
                 <div className="run-context-label">
                   {batch && <span className="run-context-caption">Active run</span>}
                   <strong>{batch?.label ?? 'Choose a saved run'}</strong>
-                  {batch && <span className="source-badge" data-source={batch.source}>{batch.source === 'demo' ? 'Demo data' : 'Uploaded files'}</span>}
-                  {currentRun && <time dateTime={currentRun.as_of_date}>{formatDate(currentRun.as_of_date)}</time>}
+                  {batch && (
+                    <span className="run-context-meta">
+                      {batch.source === 'demo' ? 'Demo data' : 'File upload'}
+                      {currentRun && <> · <time dateTime={currentRun.as_of_date}>{formatDate(currentRun.as_of_date)}</time></>}
+                    </span>
+                  )}
                   {batch && !currentRun && <span className="source-badge">Session only</span>}
                 </div>
                 {runs.length > 0 && (

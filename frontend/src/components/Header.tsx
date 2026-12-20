@@ -80,7 +80,7 @@ export function WorkspaceSidebar({ page }: { page: WorkspacePage }) {
 
 const healthLabels = {
   checking: 'Connecting',
-  live: 'Connected',
+  live: 'Service available',
   offline: 'Offline',
 };
 
@@ -137,9 +137,9 @@ export function Header({ page, health, onRefresh, onSearch, period, onPeriod, on
         </label>
         <a href="#audit" className="icon-button header-activity" aria-label="Open recent activity"><Bell size={18} /></a>
         {page !== 'overview' && page !== 'bank' && <button type="button" className="dashboard-button primary-button header-new" onClick={onNew} disabled={busy} aria-label="New run"><Plus size={17} /><span>New run</span></button>}
-        <button className="health-button" data-health={health} aria-label={`${healthLabels[health]}. Check connection`} title="Check connection" type="button" onClick={onRefresh}>
+        <button className="health-button" data-health={health} aria-label={`${healthLabels[health]}. Check connection`} title={`${healthLabels[health]} · Check connection`} type="button" onClick={onRefresh}>
           {health === 'offline' ? <WifiOff size={15} aria-hidden="true" /> : <Wifi size={15} aria-hidden="true" />}
-          <span role="status">{healthLabels[health]}</span>
+          <span role="status" className={health === 'live' ? 'sr-only' : undefined}>{healthLabels[health]}</span>
         </button>
       </div>
       <div id="mobile-workspace-nav" className="mobile-workspace-nav" hidden={!menuOpen}>
