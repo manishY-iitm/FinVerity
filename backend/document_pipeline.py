@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import io
-import json
 import re
 import shutil
 from dataclasses import dataclass
@@ -11,7 +10,7 @@ from typing import TypeVar
 
 from pydantic import BaseModel, TypeAdapter
 
-from .llm_service import extract_document
+from .app.api.local_documents import parse_local_document
 from .models import BankCredit, Invoice
 from .security import MAX_PDF_PAGES, VerifiedUpload
 
@@ -175,14 +174,6 @@ def is_tesseract_available() -> bool:
     return shutil.which("tesseract") is not None
 
 
-def _extraction_rows(output: str) -> list[dict]:
-    payload = json.loads(output)
-    rows = payload["rows"]
-    if not isinstance(rows, list) or not rows or not all(isinstance(row, dict) for row in rows):
-        raise ValueError("No rows extracted")
-    return [{k: v for k, v in row.items() if v is not None} for row in rows]
-
-
 def parse_verified_document(verified: VerifiedUpload, model: type[T]) -> ParsedDocumentResult:
     """Unified secure parsing pipeline returning rows + extraction provenance."""
     ocr_ready = is_tesseract_available()
@@ -210,35 +201,21 @@ def parse_verified_document(verified: VerifiedUpload, model: type[T]) -> ParsedD
             diagnostics=diag,
         )
 
-    # PDF / image path: inspect with PyMuPDF first, then multimodal AI fallback
-    page_count: int | None = None
+    # PDF / image path: always extract locally without requiring external API keys
     text_preview: str | None = None
     if verified.suffix == ".pdf":
-        page_count, text = inspect_pdf_with_pymupdf(verified.data)
+        _, text = inspect_pdf_with_pymupdf(verified.data)
         text_preview = text[:800] if text else None
 
-    required = [name for name, field in model.model_fields.items() if field.is_required()]
-    optional = [name for name in model.model_fields if name not in required]
-    fields = f"required fields {', '.join(required)}; optional fields {', '.join(optional)}"
-    if model is BankCredit:
-        fields += ". Include only positive incoming bank credits and omit debit rows"
-
-    rows = extract_document(
-        verified.data,
-        verified.mime_type,
-        fields,
-        lambda output: adapter.validate_python(_extraction_rows(output)),
-    )
-    if len(rows) > MAX_ROWS:
-        raise ValueError(f"Each upload supports at most {MAX_ROWS} rows.")
+    local = parse_local_document(verified, model)
     return ParsedDocumentResult(
-        rows=rows,
-        parse_method="ai_vision",
-        page_count=page_count,
+        rows=local.rows,
+        parse_method=local.parse_method,
+        page_count=local.page_count,
         ocr_available=ocr_ready,
         extracted_text_preview=text_preview,
         diagnostics={
-            "row_count": len(rows),
+            **local.diagnostics,
             "pymupdf_text_chars": len(text_preview or ""),
             "ocr_binary_available": ocr_ready,
         },

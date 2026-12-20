@@ -170,7 +170,7 @@ export function UploadForm({ onSubmit, isSubmitting, disabled, supportsExcel, er
           <input id={labelId} type="text" maxLength={180} value={label} disabled={disabled || preparing} placeholder="e.g. December close" onChange={(event) => { setLabel(event.target.value); setValidation(null); }} />
         </label>
         {(bankIsPdf || invoiceIsPdf) && (
-          <details className="upload-formats" open={error?.includes('PDF password') || undefined}>
+          <details className="upload-formats" open={error?.includes('PDF password') || error?.includes('statement date range') || undefined}>
             <summary>PDF options</summary>
             <p>PDF files are processed locally. Enter a PDF password only if the file is locked.</p>
             {bankIsPdf && (

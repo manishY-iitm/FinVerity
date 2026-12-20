@@ -467,3 +467,92 @@ def test_password_protected_pdf_upload_reconciles_without_a_provider(tmp_path, m
         assert len(ledger["transactions"]) == 1
         assert ledger["allocations"][0]["amount_paise"] == 11800
         assert ledger["invoices"][0]["remaining_paise"] == 0
+
+
+def test_invoice_pdf_bill_to_block_and_document_pipeline_stay_local(monkeypatch):
+    import pymupdf
+    import backend.llm_service as llm
+    from backend.document_pipeline import parse_verified_document
+    from backend.security import verify_upload_bytes
+
+    def fail_provider(*args, **kwargs):
+        raise AssertionError("PDF import must not require an API key")
+
+    monkeypatch.setattr(llm, "extract_document", fail_provider)
+    with pymupdf.open() as doc:
+        page = doc.new_page()
+        page.insert_text((30, 40), "\n".join((
+            "BILL TO                       FV-001",
+            "Aarav Mehta                   Invoice date: 2026-11-01",
+            "Demo North Retail             Due date: 2026-12-01",
+            "Bengaluru, India (demo)",
+            "Subtotal                      50,000.00",
+            "Illustrative tax (18%)        9,000.00",
+            "TOTAL INVOICE AMOUNT",
+            "INR 59,000.00",
+            "Invoice reference: FV-001 | No real account or tax ID.",
+        )), fontname="cour", fontsize=9)
+        pdf_bytes = doc.tobytes()
+
+    parsed = parse_verified_document(verify_upload_bytes("sample.pdf", pdf_bytes), Invoice)
+    assert parsed.parse_method == "local_pdf"
+    assert len(parsed.rows) == 1
+    invoice = parsed.rows[0]
+    assert invoice.invoice_id == "FV-001"
+    assert invoice.buyer_name == "Demo North Retail"
+    assert str(invoice.taxable_amount) == "50000.00"
+    assert str(invoice.gst_amount) == "9000.00"
+
+
+def test_bordered_multipage_bank_pdf_with_right_aligned_columns_parses_locally():
+    import pymupdf
+    from backend.app.api.local_documents import parse_local_document
+    from backend.security import verify_upload_bytes
+
+    def insert_right(page, right_x, y, text, size=8):
+        width = pymupdf.get_text_length(text, fontname="helv", fontsize=size)
+        page.insert_text((right_x - width, y), text, fontname="helv", fontsize=size)
+
+    def draw_frame(page, y_top, y_bottom):
+        xs = (30, 82, 265, 345, 395, 470, 545, 625)
+        page.draw_rect(pymupdf.Rect(xs[0], y_top, xs[-1], y_bottom))
+        for x in xs[1:-1]:
+            page.draw_line((x, y_top), (x, y_bottom))
+        page.draw_line((xs[0], y_top + 18), (xs[-1], y_top + 18))
+
+    with pymupdf.open() as doc:
+        p1 = doc.new_page(width=650, height=400)
+        draw_frame(p1, 80, 260)
+        headers = [(38, "Date"), (140, "Narration"), (280, "Chq./Ref.No."), (355, "Value Dt"),
+                   (402, "Withdrawal Amt."), (482, "Deposit Amt."), (555, "Closing Balance")]
+        for x, label in headers:
+            p1.insert_text((x, 93), label, fontname="helv", fontsize=7.5)
+        p1.insert_text((38, 120), "01/11/26", fontname="helv", fontsize=8)
+        p1.insert_text((90, 120), "NEFT DEMO NORTH RETAIL", fontname="helv", fontsize=8)
+        p1.insert_text((90, 130), "INV FV-001", fontname="helv", fontsize=8)
+        p1.insert_text((275, 120), "000012345678", fontname="helv", fontsize=8)
+        p1.insert_text((355, 120), "01/11/26", fontname="helv", fontsize=8)
+        insert_right(p1, 540, 120, "59,000.00")
+        insert_right(p1, 618, 120, "59,000.00")
+        p1.insert_text((38, 155), "02/11/26", fontname="helv", fontsize=8)
+        p1.insert_text((90, 155), "ATM WITHDRAWAL", fontname="helv", fontsize=8)
+        p1.insert_text((275, 155), "000012345679", fontname="helv", fontsize=8)
+        p1.insert_text((355, 155), "02/11/26", fontname="helv", fontsize=8)
+        insert_right(p1, 466, 155, "5,000.00")
+        insert_right(p1, 618, 155, "54,000.00")
+
+        p2 = doc.new_page(width=650, height=400)
+        p2.insert_text((520, 20), "Page No .: 2", fontname="helv", fontsize=8)
+        p2.insert_text((38, 60), "03/11/26", fontname="helv", fontsize=8)
+        p2.insert_text((90, 60), "UPI RECEIVED DEMO BLUE", fontname="helv", fontsize=8)
+        p2.insert_text((275, 60), "000012345680", fontname="helv", fontsize=8)
+        p2.insert_text((355, 60), "03/11/26", fontname="helv", fontsize=8)
+        insert_right(p2, 540, 60, "35,400.00")
+        insert_right(p2, 618, 60, "89,400.00")
+        p2.insert_text((38, 100), "STATEMENT SUMMARY :", fontname="helv", fontsize=8)
+        pdf_bytes = doc.tobytes()
+
+    parsed = parse_local_document(verify_upload_bytes("statement.pdf", pdf_bytes), BankCredit)
+    assert parsed.parse_method == "local_pdf"
+    assert [str(row.amount) for row in parsed.rows] == ["59000.00", "35400.00"]
+    assert "FV-001" in parsed.rows[0].narration
