@@ -199,8 +199,8 @@ export function UploadModal({
           <FileDropZone
             id="bank-file-input"
             label="Bank Statement File (bank_file)"
-            hint="CSV, JSON, PDF, PNG, JPEG, or WebP · max 5 MiB / 250 rows"
-            accept=".csv,.json,.pdf,.png,.jpg,.jpeg,.webp"
+            hint="CSV, XLSX, JSON, PDF, PNG, JPEG, or WebP · max 5 MiB / 250 rows"
+            accept=".csv,.xlsx,.json,.pdf,.png,.jpg,.jpeg,.webp"
             file={bankFile}
             icon="bank"
             onFileSelect={setBankFile}

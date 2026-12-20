@@ -1,15 +1,31 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
 import {
-  ReconcileResponse,
+  AlertCircle,
+  CheckCircle2,
+  History,
+  LayoutList,
+  Loader2,
+  X,
+} from 'lucide-react';
+import {
+  AuditEvent,
+  DocumentRecord,
   ReconciliationResult,
+  ReconciliationResultV2,
   ReconciliationStatus,
+  ReconciliationSummary,
+  RunDetailResponse,
+  RunSummary,
 } from './types/contract';
 import {
   API_BASE_URL,
   checkHealth,
-  reconcileDemo,
-  reconcileFiles,
+  createDemoRunV2,
+  createUploadRunV2,
+  getRunAuditV2,
+  getRunExportCsvUrl,
+  getRunV2,
+  listRunsV2,
 } from './lib/api';
 import { downloadCsv } from './lib/csv';
 import { isMsmeOverdue } from './lib/format';
@@ -21,6 +37,7 @@ import { ReconciliationTable } from './components/ReconciliationTable';
 import { ProofDrawer } from './components/ProofDrawer';
 import { UploadModal } from './components/UploadModal';
 import { EmptyState } from './components/EmptyState';
+import { AuditPanel } from './components/AuditPanel';
 
 function LoadingSkeleton() {
   return (
@@ -50,8 +67,15 @@ function LoadingSkeleton() {
 
 export default function App() {
   const [healthStatus, setHealthStatus] = useState<'checking' | 'live' | 'offline'>('checking');
-  const [data, setData] = useState<ReconcileResponse | null>(null);
+  const [runs, setRuns] = useState<RunSummary[]>([]);
+  const [activeRunId, setActiveRunId] = useState<string | null>(null);
+  const [summary, setSummary] = useState<ReconciliationSummary | null>(null);
+  const [results, setResults] = useState<Array<ReconciliationResult | ReconciliationResultV2>>([]);
+  const [documents, setDocuments] = useState<DocumentRecord[]>([]);
+  const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
   const [batchLabel, setBatchLabel] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'ledger' | 'audit'>('ledger');
+
   const [isLoadingDemo, setIsLoadingDemo] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
@@ -62,14 +86,64 @@ export default function App() {
   const [selectedStatus, setSelectedStatus] = useState<ReconciliationStatus | 'ALL'>('ALL');
   const [msmeOnly, setMsmeOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedRecord, setSelectedRecord] = useState<ReconciliationResult | null>(null);
+  const [selectedRecord, setSelectedRecord] = useState<
+    ReconciliationResult | ReconciliationResultV2 | null
+  >(null);
+
+  const showSuccess = useCallback((message: string) => {
+    setBannerSuccess(message);
+    window.setTimeout(() => {
+      setBannerSuccess((prev) => (prev === message ? null : prev));
+    }, 4000);
+  }, []);
+
+  const refreshAudit = useCallback(async (runId: string) => {
+    try {
+      const events = await getRunAuditV2(runId);
+      setAuditEvents(events);
+    } catch {
+      // Non-blocking
+    }
+  }, []);
+
+  const refreshRunsList = useCallback(async () => {
+    try {
+      const list = await listRunsV2();
+      setRuns(list);
+      return list;
+    } catch {
+      return [];
+    }
+  }, []);
+
+  const applyRunDetail = useCallback(
+    async (detail: RunDetailResponse, announce?: string) => {
+      setActiveRunId(detail.run.run_id);
+      setSummary(detail.summary);
+      setResults(detail.results);
+      setDocuments(detail.documents);
+      setBatchLabel(detail.run.label);
+      setHealthStatus('live');
+      setSelectedStatus('ALL');
+      setMsmeOnly(false);
+      setSearchQuery('');
+      setSelectedRecord(null);
+      setBannerError(null);
+      if (announce) showSuccess(announce);
+      await Promise.all([refreshRunsList(), refreshAudit(detail.run.run_id)]);
+    },
+    [refreshAudit, refreshRunsList, showSuccess]
+  );
 
   const refreshHealth = useCallback(async () => {
     setHealthStatus('checking');
     const ok = await checkHealth();
     setHealthStatus(ok ? 'live' : 'offline');
+    if (ok) {
+      await refreshRunsList();
+    }
     return ok;
-  }, []);
+  }, [refreshRunsList]);
 
   useEffect(() => {
     void refreshHealth();
@@ -79,34 +153,15 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [refreshHealth]);
 
-  const showSuccess = useCallback((message: string) => {
-    setBannerSuccess(message);
-    window.setTimeout(() => {
-      setBannerSuccess((prev) => (prev === message ? null : prev));
-    }, 4000);
-  }, []);
-
-  const applyReconcileResponse = useCallback(
-    (response: ReconcileResponse, label: string) => {
-      setData(response);
-      setBatchLabel(label);
-      setHealthStatus('live');
-      setSelectedStatus('ALL');
-      setMsmeOnly(false);
-      setSearchQuery('');
-      setSelectedRecord(null);
-      setBannerError(null);
-      showSuccess(`${label}: reconciled ${response.results.length} records.`);
-    },
-    [showSuccess]
-  );
-
   const handleLoadDemo = useCallback(async () => {
     setIsLoadingDemo(true);
     setBannerError(null);
     try {
-      const response = await reconcileDemo();
-      applyReconcileResponse(response, 'Demo Batch');
+      const detail = await createDemoRunV2();
+      await applyRunDetail(
+        detail,
+        `Saved demo run (${detail.results.length} records, audited).`
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to load demo batch.';
       setBannerError(msg);
@@ -116,7 +171,24 @@ export default function App() {
     } finally {
       setIsLoadingDemo(false);
     }
-  }, [applyReconcileResponse]);
+  }, [applyRunDetail]);
+
+  const handleSelectRun = useCallback(
+    async (runId: string) => {
+      if (!runId) return;
+      setIsLoadingDemo(true);
+      setBannerError(null);
+      try {
+        const detail = await getRunV2(runId);
+        await applyRunDetail(detail);
+      } catch (err) {
+        setBannerError(err instanceof Error ? err.message : 'Failed to load run.');
+      } finally {
+        setIsLoadingDemo(false);
+      }
+    },
+    [applyRunDetail]
+  );
 
   const handleUploadSubmit = useCallback(
     async (invoicesFile: File, bankFile: File) => {
@@ -124,8 +196,11 @@ export default function App() {
       setUploadError(null);
       setBannerError(null);
       try {
-        const response = await reconcileFiles(invoicesFile, bankFile);
-        applyReconcileResponse(response, `${invoicesFile.name} + ${bankFile.name}`);
+        const detail = await createUploadRunV2(invoicesFile, bankFile);
+        await applyRunDetail(
+          detail,
+          `${detail.run.label}: reconciled ${detail.results.length} records.`
+        );
         setIsUploadModalOpen(false);
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'File reconciliation failed.';
@@ -137,10 +212,24 @@ export default function App() {
         setIsUploading(false);
       }
     },
-    [applyReconcileResponse]
+    [applyRunDetail]
   );
 
-  const results = data?.results ?? [];
+  const handleReviewUpdated = useCallback(
+    (updated: ReconciliationResultV2) => {
+      setResults((prev) =>
+        prev.map((row) =>
+          'db_id' in row && row.db_id === updated.db_id ? updated : row
+        )
+      );
+      setSelectedRecord(updated);
+      if (activeRunId) {
+        void refreshAudit(activeRunId);
+      }
+      showSuccess(`Review saved as ${updated.review_state.replace(/_/g, ' ')}.`);
+    },
+    [activeRunId, refreshAudit, showSuccess]
+  );
 
   const msmeCount = useMemo(
     () => results.filter((row) => isMsmeOverdue(row.days_overdue)).length,
@@ -175,6 +264,8 @@ export default function App() {
         row.narration ?? '',
         row.reason_short,
         row.status,
+        'review_state' in row ? row.review_state : '',
+        'solver_used' in row ? row.solver_used : '',
         ...row.invoice_ids,
       ]
         .join(' ')
@@ -192,6 +283,17 @@ export default function App() {
     setSearchQuery('');
   };
 
+  const handleExportCsv = () => {
+    if (activeRunId && !hasActiveFilters) {
+      window.open(getRunExportCsvUrl(activeRunId), '_blank', 'noopener,noreferrer');
+      window.setTimeout(() => void refreshAudit(activeRunId), 800);
+      return;
+    }
+    downloadCsv(filteredRows);
+  };
+
+  const hasData = summary !== null;
+
   return (
     <div className="min-h-screen bg-[#F6F7F9] text-slate-900">
       <Header
@@ -203,12 +305,11 @@ export default function App() {
           setIsUploadModalOpen(true);
         }}
         isLoadingDemo={isLoadingDemo}
-        hasData={Boolean(data)}
+        hasData={hasData}
         apiBaseUrl={API_BASE_URL}
       />
 
       <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-5 sm:px-6 lg:px-8">
-        {/* Global status banners */}
         {bannerError ? (
           <div
             role="alert"
@@ -249,24 +350,70 @@ export default function App() {
           </div>
         ) : null}
 
-        {/* Active batch heading */}
-        {data && batchLabel ? (
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        {hasData && batchLabel ? (
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h1 className="text-base font-semibold tracking-tight text-slate-900">
                 Reconciliation Overview
               </h1>
               <p className="text-xs text-slate-500">
-                Active batch: <span className="font-medium text-slate-700">{batchLabel}</span> ·
-                Click any row for math proof &amp; follow-up draft
+                Active run: <span className="font-medium text-slate-700">{batchLabel}</span> ·
+                Click any row for math proof, human review &amp; follow-up draft
               </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {runs.length > 0 ? (
+                <select
+                  value={activeRunId ?? ''}
+                  onChange={(e) => void handleSelectRun(e.target.value)}
+                  aria-label="Switch reconciliation run"
+                  className="h-9 max-w-[260px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 shadow-2xs focus:border-slate-400 focus:outline-none"
+                >
+                  {runs.map((r) => (
+                    <option key={r.run_id} value={r.run_id}>
+                      {r.label} ({r.run_id.slice(0, 6)})
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+
+              <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('ledger')}
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors ${
+                    activeTab === 'ledger'
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <LayoutList className="h-3.5 w-3.5" />
+                  Ledger
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('audit');
+                    if (activeRunId) void refreshAudit(activeRunId);
+                  }}
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors ${
+                    activeTab === 'audit'
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <History className="h-3.5 w-3.5" />
+                  Audit &amp; Docs ({auditEvents.length})
+                </button>
+              </div>
             </div>
           </div>
         ) : null}
 
-        {!data && isLoadingDemo ? (
+        {!hasData && isLoadingDemo ? (
           <LoadingSkeleton />
-        ) : !data ? (
+        ) : !hasData ? (
           <EmptyState
             healthStatus={healthStatus}
             onLoadDemo={() => void handleLoadDemo()}
@@ -281,41 +428,47 @@ export default function App() {
         ) : (
           <>
             <KpiCards
-              summary={data.summary}
+              summary={summary}
               totalRows={results.length}
               msmeAlertCount={msmeCount}
             />
 
-            <BreakdownChart
-              breakdown={data.summary.status_breakdown}
-              amountByStatus={amountByStatus}
-              selectedStatus={selectedStatus}
-              onSelectStatus={setSelectedStatus}
-              totalInvoiced={data.summary.total_invoiced}
-              totalReceived={data.summary.total_received}
-            />
+            {activeTab === 'audit' ? (
+              <AuditPanel documents={documents} events={auditEvents} />
+            ) : (
+              <>
+                <BreakdownChart
+                  breakdown={summary.status_breakdown}
+                  amountByStatus={amountByStatus}
+                  selectedStatus={selectedStatus}
+                  onSelectStatus={setSelectedStatus}
+                  totalInvoiced={summary.total_invoiced}
+                  totalReceived={summary.total_received}
+                />
 
-            <FilterToolbar
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              selectedStatus={selectedStatus}
-              onSelectStatus={setSelectedStatus}
-              breakdown={data.summary.status_breakdown}
-              totalCount={results.length}
-              filteredCount={filteredRows.length}
-              onExportCsv={() => downloadCsv(filteredRows)}
-              msmeOnly={msmeOnly}
-              onToggleMsmeOnly={() => setMsmeOnly((prev) => !prev)}
-              msmeCount={msmeCount}
-            />
+                <FilterToolbar
+                  searchQuery={searchQuery}
+                  onSearchChange={setSearchQuery}
+                  selectedStatus={selectedStatus}
+                  onSelectStatus={setSelectedStatus}
+                  breakdown={summary.status_breakdown}
+                  totalCount={results.length}
+                  filteredCount={filteredRows.length}
+                  onExportCsv={handleExportCsv}
+                  msmeOnly={msmeOnly}
+                  onToggleMsmeOnly={() => setMsmeOnly((prev) => !prev)}
+                  msmeCount={msmeCount}
+                />
 
-            <ReconciliationTable
-              rows={filteredRows}
-              selectedResultId={selectedRecord?.result_id ?? null}
-              onSelectRow={setSelectedRecord}
-              hasActiveFilters={hasActiveFilters}
-              onClearFilters={handleClearFilters}
-            />
+                <ReconciliationTable
+                  rows={filteredRows}
+                  selectedResultId={selectedRecord?.result_id ?? null}
+                  onSelectRow={setSelectedRecord}
+                  hasActiveFilters={hasActiveFilters}
+                  onClearFilters={handleClearFilters}
+                />
+              </>
+            )}
           </>
         )}
       </main>
@@ -323,6 +476,10 @@ export default function App() {
       <ProofDrawer
         record={selectedRecord}
         onClose={() => setSelectedRecord(null)}
+        onReviewUpdated={handleReviewUpdated}
+        onDraftSaved={() => {
+          if (activeRunId) void refreshAudit(activeRunId);
+        }}
       />
 
       <UploadModal

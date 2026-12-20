@@ -7,7 +7,7 @@ import {
   ChevronRight,
   SearchX,
 } from 'lucide-react';
-import { ReconciliationResult } from '../types/contract';
+import { ReconciliationResult, ReconciliationResultV2 } from '../types/contract';
 import { formatConfidence, formatINR, isMsmeOverdue } from '../lib/format';
 import { getStatusMeta } from '../lib/statusMeta';
 
@@ -15,9 +15,9 @@ type SortKey = 'status' | 'buyer' | 'expected' | 'received' | 'variance' | 'over
 type SortDirection = 'asc' | 'desc';
 
 interface ReconciliationTableProps {
-  rows: ReconciliationResult[];
+  rows: Array<ReconciliationResult | ReconciliationResultV2>;
   selectedResultId: string | null;
-  onSelectRow: (row: ReconciliationResult) => void;
+  onSelectRow: (row: ReconciliationResult | ReconciliationResultV2) => void;
   hasActiveFilters: boolean;
   onClearFilters: () => void;
 }
@@ -244,6 +244,21 @@ export function ReconciliationTable({
                       </span>
                       <span className="pl-1 text-[11px] text-slate-400 tabular-nums">
                         {formatConfidence(row.confidence)} confidence
+                        {'review_state' in row ? (
+                          <span
+                            className={`ml-1.5 rounded px-1 py-0 text-[9px] font-semibold uppercase ${
+                              row.review_state === 'APPROVED' || row.review_state === 'AUTO_APPROVED'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : row.review_state === 'REJECTED'
+                                  ? 'bg-rose-50 text-rose-700'
+                                  : row.review_state === 'OVERRIDDEN'
+                                    ? 'bg-indigo-50 text-indigo-700'
+                                    : 'bg-amber-50 text-amber-800'
+                            }`}
+                          >
+                            {row.review_state.replace(/_/g, ' ')}
+                          </span>
+                        ) : null}
                       </span>
                     </div>
                   </td>

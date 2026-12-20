@@ -1,8 +1,16 @@
 import {
+  AuditEvent,
+  FollowUpLanguage,
   FollowUpRequest,
   FollowUpResponse,
+  FollowUpTone,
+  FollowUpV2Response,
   HealthResponse,
   ReconcileResponse,
+  ReconciliationResultV2,
+  ReviewAction,
+  RunDetailResponse,
+  RunSummary,
 } from '../types/contract';
 
 const DEFAULT_API_URL = 'http://localhost:8000';
@@ -117,4 +125,78 @@ export async function generateFollowUp(
     },
     20000
   );
+}
+
+// --- Reconova AI v2 persisted runs, human review, and audit endpoints ---
+
+export async function listRunsV2(): Promise<RunSummary[]> {
+  const data = await requestJson<{ runs: RunSummary[] }>('/api/v2/runs', { method: 'GET' }, 10000);
+  return data.runs;
+}
+
+export async function createDemoRunV2(): Promise<RunDetailResponse> {
+  return requestJson<RunDetailResponse>('/api/v2/runs/demo', { method: 'POST' }, 25000);
+}
+
+export async function createUploadRunV2(
+  invoicesFile: File,
+  bankFile: File,
+  label?: string
+): Promise<RunDetailResponse> {
+  const formData = new FormData();
+  formData.append('invoices_file', invoicesFile);
+  formData.append('bank_file', bankFile);
+  if (label?.trim()) {
+    formData.append('label', label.trim());
+  }
+  return requestJson<RunDetailResponse>('/api/v2/runs', { method: 'POST', body: formData }, 35000);
+}
+
+export async function getRunV2(runId: string): Promise<RunDetailResponse> {
+  return requestJson<RunDetailResponse>(`/api/v2/runs/${encodeURIComponent(runId)}`, { method: 'GET' }, 15000);
+}
+
+export async function getRunAuditV2(runId: string): Promise<AuditEvent[]> {
+  const data = await requestJson<{ events: AuditEvent[] }>(
+    `/api/v2/runs/${encodeURIComponent(runId)}/audit`,
+    { method: 'GET' },
+    10000
+  );
+  return data.events;
+}
+
+export async function submitReviewV2(
+  resultDbId: string,
+  payload: { action: ReviewAction; note: string; actor?: string; new_invoice_ids?: string[] }
+): Promise<ReconciliationResultV2> {
+  const data = await requestJson<{ result: ReconciliationResultV2 }>(
+    `/api/v2/results/${encodeURIComponent(resultDbId)}/review`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    15000
+  );
+  return data.result;
+}
+
+export async function generateFollowUpV2(
+  resultDbId: string,
+  tone: FollowUpTone,
+  language: FollowUpLanguage
+): Promise<FollowUpV2Response> {
+  return requestJson<FollowUpV2Response>(
+    `/api/v2/results/${encodeURIComponent(resultDbId)}/followup`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tone, language, actor: 'reviewer:local' }),
+    },
+    20000
+  );
+}
+
+export function getRunExportCsvUrl(runId: string): string {
+  return `${API_BASE_URL}/api/v2/runs/${encodeURIComponent(runId)}/export.csv`;
 }

@@ -8,17 +8,25 @@ import {
   Receipt,
   X,
 } from 'lucide-react';
-import { ReconciliationResult } from '../types/contract';
+import { ReconciliationResult, ReconciliationResultV2 } from '../types/contract';
 import { formatConfidence, formatDate, formatINR, isMsmeOverdue } from '../lib/format';
 import { getStatusMeta } from '../lib/statusMeta';
 import { FollowUpGenerator } from './FollowUpGenerator';
+import { ReviewControls } from './ReviewControls';
 
 interface ProofDrawerProps {
-  record: ReconciliationResult | null;
+  record: ReconciliationResult | ReconciliationResultV2 | null;
   onClose: () => void;
+  onReviewUpdated?: (updated: ReconciliationResultV2) => void;
+  onDraftSaved?: () => void;
 }
 
-export function ProofDrawer({ record, onClose }: ProofDrawerProps) {
+export function ProofDrawer({
+  record,
+  onClose,
+  onReviewUpdated,
+  onDraftSaved,
+}: ProofDrawerProps) {
   const [copiedUtr, setCopiedUtr] = useState(false);
 
   useEffect(() => {
@@ -302,8 +310,13 @@ export function ProofDrawer({ record, onClose }: ProofDrawerProps) {
             </dl>
           </div>
 
+          {/* Human Review Controls (when persisted v2 record) */}
+          {'db_id' in record && record.db_id && onReviewUpdated ? (
+            <ReviewControls record={record} onUpdated={onReviewUpdated} />
+          ) : null}
+
           {/* Follow-Up Generator */}
-          <FollowUpGenerator record={record} />
+          <FollowUpGenerator record={record} onDraftSaved={onDraftSaved} />
         </div>
       </aside>
     </div>

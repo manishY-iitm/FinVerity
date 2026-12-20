@@ -94,3 +94,16 @@ JSON response
   }]
 }
 ```
+
+## Reconova AI v2 Endpoints (Additive — v1 above remains locked & supported)
+
+- `GET /api/v2/runs` → `{ runs: [RunSummary] }`
+- `POST /api/v2/runs` → Create a persisted run from `{ mode: "demo" }` (JSON) or `multipart/form-data` (`invoices_file`, `bank_file`, optional `label`). Returns `RunDetailResponse`.
+- `GET /api/v2/runs/{run_id}` → `RunDetailResponse` (`run`, `summary`, `results`, `documents`)
+- `GET /api/v2/runs/{run_id}/documents` → `{ documents: [DocumentRecord] }`
+- `GET /api/v2/runs/{run_id}/audit` → `{ events: [AuditEvent] }`
+- `POST /api/v2/results/{result_id}/review` → Body: `{ action: "APPROVE" | "REJECT" | "OVERRIDE", note, actor?, new_invoice_ids? }`. Updates `review_state` and appends an immutable `audit_events` row.
+- `POST /api/v2/results/{result_id}/followup` → Generates & persists a follow-up draft (never auto-sends). Returns `{ draft_id, subject, whatsapp_text, email_text, wa_link, provider_used }`.
+- `GET /api/v2/runs/{run_id}/export.csv` → Safe CSV download (formula-injection escaped) + appends an `EXPORTED` audit event.
+
+Additional fields on v2 result items: `db_id`, `review_state` (`AUTO_APPROVED | PENDING_REVIEW | APPROVED | REJECTED | OVERRIDDEN`), `msme_45day_alert`, `solver_used` (`exact | tds | subset_exact | ortools_cpsat | fuzzy_name | unmatched`), `evidence_json`, `flags` (e.g. `DUPLICATE_UTR`, `INVALID_GSTIN`).

@@ -5,10 +5,11 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
-from difflib import SequenceMatcher
 from itertools import combinations
 
+from .fuzzy import NAME_THRESHOLD as FUZZY_THRESHOLD, name_similarity, normalize_name
 from .models import BankCredit, Invoice, MathLine, ReconcileResponse, ReconcileResult, Status
+from .solver import solve_lump_sum_cpsat
 
 ZERO = Decimal("0")
 TDS_RATES = tuple(map(Decimal, ("0.001", "0.01", "0.02", "0.05", "0.10")))
@@ -25,18 +26,17 @@ def total(invoice: Invoice) -> Decimal:
 
 
 def name_key(name: str) -> str:
-    return " ".join(word for word in re.findall(r"[^\W_]+", name.casefold())
-                    if word not in LEGAL_SUFFIXES)
+    return normalize_name(name)
 
 
 def similar_name(buyer: str, credit: BankCredit) -> bool:
-    buyer_key = name_key(buyer)
-    payer_key = name_key(credit.payer_name or credit.narration)
-    if not buyer_key or not payer_key:
-        return False
-    if not credit.payer_name and f" {buyer_key} " in f" {payer_key} ":
-        return True
-    return SequenceMatcher(None, buyer_key, payer_key, autojunk=False).ratio() >= NAME_THRESHOLD
+    payer_text = credit.payer_name or credit.narration
+    score = name_similarity(
+        buyer,
+        payer_text,
+        has_explicit_payer=bool(credit.payer_name),
+    )
+    return score >= FUZZY_THRESHOLD
 
 
 def referenced_invoices(credit: BankCredit, invoices: list[Invoice]) -> list[Invoice]:
@@ -174,11 +174,36 @@ def lump_sum_match(credit: BankCredit, invoices: list[Invoice]) -> Allocation | 
         if invoice.invoice_id in referenced_ids or similar_name(invoice.buyer_name, credit):
             groups[invoice.gstin or name_key(invoice.buyer_name)].append(invoice)
 
-    # Leave the credit for review when a buyer pool exceeds the search budget.
+    target = credit.amount + credit.credit_note_amount
+    # Use Google OR-Tools CP-SAT when a buyer pool exceeds the exhaustive search budget.
     if any(len(group) > SUBSET_LIMIT for group in groups.values()):
+        cpsat_matches = []
+        for group in groups.values():
+            solution = solve_lump_sum_cpsat(group, referenced_ids, target)
+            if solution is not None:
+                cpsat_matches.append(solution)
+                if len(cpsat_matches) > 1:
+                    return None
+        if cpsat_matches:
+            sol = cpsat_matches[0]
+            deduction = Deduction(sol.tds_amount, sol.tds_rate)
+            adjustments = []
+            if credit.credit_note_amount:
+                adjustments.append("the recorded credit note")
+            if deduction.amount:
+                adjustments.append(f"likely TDS at {deduction.rate * 100:g}% of the combined taxable amount")
+            adjustment_text = f" after subtracting {' and '.join(adjustments)}" if adjustments else ""
+            return Allocation(
+                Status.LUMP_SUM_MATCHED,
+                sol.invoices,
+                credit,
+                .96,
+                "One payment covers multiple invoices (OR-Tools)",
+                f"OR-Tools CP-SAT uniquely matched {len(sol.invoices)} invoices for one buyer{adjustment_text}.",
+                deduction,
+            )
         return None
     matches = []
-    target = credit.amount + credit.credit_note_amount
     for group in groups.values():
         for size in range(max(2, len(references)), min(5, len(group)) + 1):
             for batch in combinations(group, size):

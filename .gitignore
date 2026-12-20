@@ -9,6 +9,8 @@ __pycache__/
 htmlcov/
 .venv/
 venv/
+backend/data/
+backend/storage/
 
 # Node and Vite
 node_modules/

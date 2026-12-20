@@ -14,12 +14,14 @@ import {
   FollowUpResponse,
   FollowUpTone,
   ReconciliationResult,
+  ReconciliationResultV2,
 } from '../types/contract';
-import { generateFollowUp } from '../lib/api';
+import { generateFollowUp, generateFollowUpV2 } from '../lib/api';
 import { getSafeWhatsAppHref, isMsmeOverdue } from '../lib/format';
 
 interface FollowUpGeneratorProps {
-  record: ReconciliationResult;
+  record: ReconciliationResult | ReconciliationResultV2;
+  onDraftSaved?: () => void;
 }
 
 const TONE_OPTIONS: Array<{ value: FollowUpTone; label: string }> = [
@@ -33,7 +35,7 @@ const LANGUAGE_OPTIONS: Array<{ value: FollowUpLanguage; label: string }> = [
   { value: 'hinglish', label: 'Hinglish' },
 ];
 
-export function FollowUpGenerator({ record }: FollowUpGeneratorProps) {
+export function FollowUpGenerator({ record, onDraftSaved }: FollowUpGeneratorProps) {
   const defaultTone: FollowUpTone = isMsmeOverdue(record.days_overdue)
     ? 'msme_45day'
     : 'polite';
@@ -62,20 +64,26 @@ export function FollowUpGenerator({ record }: FollowUpGeneratorProps) {
     setCopied(false);
 
     try {
-      const response = await generateFollowUp({
-        result_id: record.result_id,
-        buyer_name: record.buyer_name,
-        invoice_ids: record.invoice_ids,
-        status: record.status,
-        amount_expected: record.amount_expected,
-        amount_received: record.amount_received,
-        variance_amount: record.variance_amount,
-        utr: record.utr,
-        days_overdue: record.days_overdue,
-        tone,
-        language,
-      });
+      const response =
+        'db_id' in record && record.db_id
+          ? await generateFollowUpV2(record.db_id, tone, language)
+          : await generateFollowUp({
+              result_id: record.result_id,
+              buyer_name: record.buyer_name,
+              invoice_ids: record.invoice_ids,
+              status: record.status,
+              amount_expected: record.amount_expected,
+              amount_received: record.amount_received,
+              variance_amount: record.variance_amount,
+              utr: record.utr,
+              days_overdue: record.days_overdue,
+              tone,
+              language,
+            });
       setDraft(response);
+      if ('db_id' in record && record.db_id && onDraftSaved) {
+        onDraftSaved();
+      }
     } catch (err) {
       setError(
         err instanceof Error
