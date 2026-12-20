@@ -64,6 +64,7 @@ export function formatDate(value: string | null | undefined): string {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
+    timeZone: /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) ? 'UTC' : undefined,
   });
 }
 

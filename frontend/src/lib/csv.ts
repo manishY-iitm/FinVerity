@@ -71,13 +71,17 @@ export function buildReconciliationCsv(rows: ReconciliationResult[]): string {
 export function downloadCsv(rows: ReconciliationResult[], filename?: string): void {
   const csv = buildReconciliationCsv(rows);
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const stamp = new Date().toISOString().slice(0, 10);
+  saveCsv(blob, filename ?? `finverity-reconciliation-${stamp}.csv`);
+}
+
+export function saveCsv(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
-  const stamp = new Date().toISOString().slice(0, 10);
   link.href = url;
-  link.setAttribute('download', filename ?? `finverity-reconciliation-${stamp}.csv`);
+  link.download = filename;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

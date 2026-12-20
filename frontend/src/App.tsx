@@ -1,336 +1,309 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Lenis from 'lenis';
 import 'lenis/dist/lenis.css';
-import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
-import {
-  ReconcileResponse,
-  ReconciliationResult,
-  ReconciliationStatus,
-} from './types/contract';
-import {
-  API_BASE_URL,
-  checkHealth,
-  reconcileDemo,
-  reconcileFiles,
-} from './lib/api';
-import { downloadCsv } from './lib/csv';
-import { isMsmeOverdue } from './lib/format';
-import { Header } from './components/Header';
-import { DashboardHero } from './components/DashboardHero';
-import { KpiCards } from './components/KpiCards';
+import { AlertCircle, ArrowRight, CheckCircle2, Download, FlaskConical, LoaderCircle, Plus, X } from 'lucide-react';
+import { API_BASE_URL, getRunExportCsv } from './lib/api';
+import { downloadCsv, saveCsv } from './lib/csv';
+import { formatDate, isMsmeOverdue } from './lib/format';
+import { messageFor, useWorkspace } from './lib/useWorkspace';
+import type { LedgerRecord, WorkspacePage } from './lib/workspace';
+import { Header, readWorkspacePage, WorkspaceSidebar } from './components/Header';
 import { BreakdownChart } from './components/BreakdownChart';
-import { FilterToolbar } from './components/FilterToolbar';
-import { ReconciliationTable } from './components/ReconciliationTable';
+import { KpiCards } from './components/KpiCards';
+import { InvoiceRegister } from './components/InvoiceRegister';
+import { LedgerWorkspace } from './components/LedgerWorkspace';
+import { FollowUpWorkspace } from './components/FollowUpWorkspace';
+import { RunAnalytics } from './components/Reports';
+import { AuditPanel } from './components/AuditPanel';
 import { ProofDrawer } from './components/ProofDrawer';
-import { UploadModal } from './components/UploadModal';
-import { EmptyState } from './components/EmptyState';
+import { UploadForm, UploadModal } from './components/UploadModal';
+import { EmptyPanel, LoadingPanel, PageHeading, RunHistory, SourceDocuments } from './components/WorkspacePanels';
+import type { ReconciliationStatus } from './types/contract';
 
-function LoadingBatch() {
-  return (
-    <section className="dashboard-panel batch-loading" role="status">
-      <Loader2 size={21} className="animate-spin" aria-hidden="true" />
-      <span>Reconciling invoices and bank credits…</span>
-    </section>
-  );
-}
+const pages: Record<WorkspacePage, { title: string; description: string }> = {
+  overview: { title: 'Reconciliation overview', description: 'Track payment matches and prioritize exceptions across reconciliation runs.' },
+  invoices: { title: 'Invoice management', description: 'Find invoices and inspect the payment evidence from the active run.' },
+  bank: { title: 'Bank statements', description: 'Upload a bank statement and its invoice register to reconcile payments.' },
+  reconciliation: { title: 'Payment reconciliation', description: 'Explore matched and unmatched transactions and inspect how each result was calculated.' },
+  exceptions: { title: 'Exceptions', description: 'Review short payments, missing invoices and overdue balances.' },
+  'follow-ups': { title: 'Follow-up messages', description: 'Draft email or WhatsApp messages using a reconciliation record.' },
+  reports: { title: 'Reports & analytics', description: 'Compare invoiced, received and at-risk amounts for the active run.' },
+  audit: { title: 'Audit trail', description: 'Trace source documents, review decisions, draft creation and exports.' },
+};
 
 export default function App() {
-  const [healthStatus, setHealthStatus] = useState<'checking' | 'live' | 'offline'>('checking');
-  const [data, setData] = useState<ReconcileResponse | null>(null);
-  const [batchLabel, setBatchLabel] = useState<string | null>(null);
-  const [isLoadingDemo, setIsLoadingDemo] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
-  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
-  const [bannerError, setBannerError] = useState<string | null>(null);
-  const [bannerSuccess, setBannerSuccess] = useState<string | null>(null);
+  const workspace = useWorkspace();
+  const { batch, operation, notice, health, mode, runs, audit } = workspace;
+  const [route, setRoute] = useState(window.location.hash);
+  const [page, setPage] = useState(readWorkspacePage);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [selectedResultId, setSelectedResultId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const frame = useRef<HTMLDivElement>(null);
 
-  const [selectedStatus, setSelectedStatus] = useState<ReconciliationStatus | 'ALL'>('ALL');
-  const [msmeOnly, setMsmeOnly] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedRecord, setSelectedRecord] = useState<ReconciliationResult | null>(null);
-
-  const workspaceRef = useRef<HTMLDivElement>(null);
-  const ledgerRef = useRef<HTMLElement>(null);
-  const hasOpenDialog = isUploadModalOpen || selectedRecord !== null;
+  const currentRun = batch?.run;
+  const selectedRecord = batch?.results.find(({ result_id }) => selectedResultId === result_id) ?? null;
+  const hasDialog = uploadOpen || selectedRecord !== null;
+  const busy = operation !== null;
+  const query = new URLSearchParams(route.split('?')[1]);
 
   useEffect(() => {
     const motion = window.matchMedia('(prefers-reduced-motion: no-preference) and (any-pointer: fine)');
     let lenis: Lenis | undefined;
-
-    const syncScrollPreference = () => {
+    const configure = () => {
       lenis?.destroy();
-      lenis = motion.matches ? new Lenis({ autoRaf: true, syncTouch: false, lerp: 0.16 }) : undefined;
+      lenis = motion.matches ? new Lenis({ autoRaf: true, syncTouch: false, lerp: 0.2 }) : undefined;
     };
-
-    syncScrollPreference();
-    motion.addEventListener('change', syncScrollPreference);
+    configure();
+    motion.addEventListener('change', configure);
     return () => {
-      motion.removeEventListener('change', syncScrollPreference);
+      motion.removeEventListener('change', configure);
       lenis?.destroy();
     };
   }, []);
 
   useEffect(() => {
-    const workspace = workspaceRef.current;
-    if (!hasOpenDialog || !workspace) return;
+    const onNavigate = () => {
+      setRoute(window.location.hash);
+      setPage(readWorkspacePage());
+      setSelectedResultId(null);
+      requestAnimationFrame(() => {
+        window.scrollTo(0, 0);
+        document.getElementById('page-title')?.focus({ preventScroll: true });
+      });
+    };
+    window.addEventListener('hashchange', onNavigate);
+    return () => window.removeEventListener('hashchange', onNavigate);
+  }, []);
 
+  useEffect(() => {
+    const shell = frame.current;
+    if (!shell || !hasDialog) return;
     const previousFocus = document.activeElement;
     const previousOverflow = document.documentElement.style.overflow;
-    workspace.inert = true;
+    shell.inert = true;
     document.documentElement.style.overflow = 'hidden';
     document.querySelector<HTMLElement>('[data-dialog-focus]')?.focus({ preventScroll: true });
-
     return () => {
-      workspace.inert = false;
+      shell.inert = false;
       document.documentElement.style.overflow = previousOverflow;
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected && !previousFocus.matches(':disabled')) {
         previousFocus.focus({ preventScroll: true });
+      } else {
+        document.getElementById('page-title')?.focus({ preventScroll: true });
       }
     };
-  }, [hasOpenDialog]);
+  }, [hasDialog]);
 
-  const refreshHealth = useCallback(async () => {
-    setHealthStatus('checking');
-    const ok = await checkHealth();
-    setHealthStatus(ok ? 'live' : 'offline');
-    return ok;
-  }, []);
+  const openRecord = (record: LedgerRecord) => setSelectedResultId(record.result_id);
+  function startUpload() {
+    workspace.clearUploadError();
+    setUploadOpen(true);
+  }
 
-  useEffect(() => {
-    void refreshHealth();
-    const timer = window.setInterval(() => {
-      void checkHealth().then((ok) => setHealthStatus(ok ? 'live' : 'offline'));
-    }, 30000);
-    return () => window.clearInterval(timer);
-  }, [refreshHealth]);
+  async function selectRun(id: string) {
+    if (!id || id === currentRun?.run_id) return;
+    if (await workspace.selectRun(id)) setSelectedResultId(null);
+  }
 
-  const showSuccess = useCallback((message: string) => {
-    setBannerSuccess(message);
-    window.setTimeout(() => {
-      setBannerSuccess((prev) => (prev === message ? null : prev));
-    }, 4000);
-  }, []);
-
-  const applyReconcileResponse = useCallback(
-    (response: ReconcileResponse, label: string) => {
-      setData(response);
-      setBatchLabel(label);
-      setHealthStatus('live');
-      setSelectedStatus('ALL');
-      setMsmeOnly(false);
-      setSearchQuery('');
-      setSelectedRecord(null);
-      setBannerError(null);
-      showSuccess(`${label}: reconciled ${response.results.length} records.`);
-    },
-    [showSuccess]
-  );
-
-  const handleLoadDemo = useCallback(async () => {
-    setIsLoadingDemo(true);
-    setBannerError(null);
+  async function exportRecords(records: LedgerRecord[], complete: boolean) {
+    if (exporting) return;
+    setExporting(true);
+    workspace.setError(null);
     try {
-      const response = await reconcileDemo();
-      applyReconcileResponse(response, 'Demo Batch');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to load demo batch.';
-      setBannerError(msg);
-      if (msg.includes('Unable to reach')) {
-        setHealthStatus('offline');
+      if (complete && currentRun) {
+        const file = await getRunExportCsv(currentRun.run_id);
+        saveCsv(file, `finverity-${currentRun.as_of_date}.csv`);
+        workspace.refreshAudit();
+      } else {
+        downloadCsv(records);
       }
+      workspace.setNotice('CSV exported.');
+    } catch (failure) {
+      workspace.setError(messageFor(failure, 'Could not export reconciliation records.'));
     } finally {
-      setIsLoadingDemo(false);
+      setExporting(false);
     }
-  }, [applyReconcileResponse]);
+  }
 
-  const handleUploadSubmit = useCallback(
-    async (invoicesFile: File, bankFile: File) => {
-      setIsUploading(true);
-      setUploadError(null);
-      setBannerError(null);
-      try {
-        const response = await reconcileFiles(invoicesFile, bankFile);
-        applyReconcileResponse(response, `${invoicesFile.name} + ${bankFile.name}`);
-        setIsUploadModalOpen(false);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'File reconciliation failed.';
-        setUploadError(msg);
-        if (msg.includes('Unable to reach')) {
-          setHealthStatus('offline');
-        }
-      } finally {
-        setIsUploading(false);
+  const upload = {
+    onSubmit: async (invoices: File, bank: File, label: string) => {
+      const ok = await workspace.upload(invoices, bank, label);
+      if (ok) {
+        setUploadOpen(false);
+        setSelectedResultId(null);
+        window.location.hash = 'reconciliation';
       }
+      return ok;
     },
-    [applyReconcileResponse]
-  );
-
-  const results = data?.results ?? [];
-
-  const msmeCount = useMemo(
-    () => results.filter((row) => isMsmeOverdue(row.days_overdue)).length,
-    [results]
-  );
-
-  const amountByStatus = useMemo(() => {
-    const totals: Partial<Record<ReconciliationStatus, number>> = {};
-    for (const row of results) {
-      const amt = row.amount_expected > 0 ? row.amount_expected : row.amount_received;
-      totals[row.status] = (totals[row.status] ?? 0) + amt;
-    }
-    return totals;
-  }, [results]);
-
-  const filteredRows = useMemo(() => {
-    const needle = searchQuery.trim().toLowerCase();
-    return results.filter((row) => {
-      if (selectedStatus !== 'ALL' && row.status !== selectedStatus) {
-        return false;
-      }
-      if (msmeOnly && !isMsmeOverdue(row.days_overdue)) {
-        return false;
-      }
-      if (!needle) return true;
-      const haystack = [
-        row.result_id,
-        row.buyer_name ?? '',
-        row.gstin ?? '',
-        row.utr ?? '',
-        row.txn_id ?? '',
-        row.narration ?? '',
-        row.reason_short,
-        row.status,
-        ...row.invoice_ids,
-      ]
-        .join(' ')
-        .toLowerCase();
-      return haystack.includes(needle);
-    });
-  }, [results, selectedStatus, msmeOnly, searchQuery]);
-
-  const hasActiveFilters =
-    selectedStatus !== 'ALL' || msmeOnly || searchQuery.trim().length > 0;
-
-  const handleClearFilters = () => {
-    setSelectedStatus('ALL');
-    setMsmeOnly(false);
-    setSearchQuery('');
+    isSubmitting: operation === 'upload',
+    disabled: busy,
+    supportsExcel: mode === 'v2',
+    error: workspace.uploadError,
+    onFileChange: workspace.clearUploadError,
   };
+
+  const runHistory = {
+    runs,
+    selected: currentRun?.run_id,
+    onSelect: (id: string) => void selectRun(id),
+    isBusy: busy,
+    isLoading: workspace.historyLoading,
+    error: workspace.historyError,
+    onRetry: () => void workspace.refreshHealth(),
+    legacy: mode === 'v1',
+  };
+
+  const viewKey = currentRun?.run_id ?? batch?.label;
+  const amountByStatus: Partial<Record<ReconciliationStatus, number>> = {};
+  for (const row of batch?.results ?? []) {
+    amountByStatus[row.status] = (amountByStatus[row.status] ?? 0) + (row.amount_expected > 0 ? row.amount_expected : row.amount_received);
+  }
+  const msmeCount = batch?.results.filter(({ days_overdue }) => isMsmeOverdue(days_overdue)).length ?? 0;
+  const empty = <EmptyPanel title="No active reconciliation run" action={<a className="text-action" href="#overview">Go to overview <ArrowRight size={15} /></a>}>Load a demo, upload files, or select a saved run to see records here.</EmptyPanel>;
 
   return (
     <>
-      <div className="dashboard-app" ref={workspaceRef}>
-        <Header
-          healthStatus={healthStatus}
-          onRefreshHealth={() => void refreshHealth()}
-          hasData={Boolean(data)}
-        />
-        <main id="overview" className="dashboard-main">
-          <DashboardHero
-            batchLabel={batchLabel}
-            busy={isLoadingDemo || isUploading}
-            isLoadingDemo={isLoadingDemo}
-            onLoadDemo={() => void handleLoadDemo()}
-            onOpenUpload={() => {
-              setUploadError(null);
-              setIsUploadModalOpen(true);
-            }}
-          />
-          {healthStatus === 'offline' && (
-            <div role="status" className="connection-banner">
-              <AlertCircle size={17} aria-hidden="true" />
-              <p><strong>Backend offline.</strong> Start the API at <code>{API_BASE_URL}</code> to run a batch.</p>
-              <button type="button" onClick={() => void refreshHealth()}>Retry</button>
-            </div>
-          )}
-          {bannerError && (
-            <div role="alert" className="batch-notice batch-error">
-              <AlertCircle size={17} aria-hidden="true" />
-              <span>{bannerError}</span>
-              <button type="button" onClick={() => setBannerError(null)} aria-label="Dismiss error">
-                <X size={16} />
-              </button>
-            </div>
-          )}
-          {bannerSuccess && (
-            <div role="status" className="batch-notice batch-success">
-              <CheckCircle2 size={17} aria-hidden="true" />
-              <span>{bannerSuccess}</span>
-              <button type="button" onClick={() => setBannerSuccess(null)} aria-label="Dismiss notification">
-                <X size={16} />
-              </button>
-            </div>
-          )}
-          {!data && isLoadingDemo ? (
-            <LoadingBatch />
-          ) : !data ? (
-            <EmptyState />
-          ) : (
-            <>
-              <section className="dashboard-section" aria-labelledby="batch-heading" aria-busy={isLoadingDemo}>
-                <div className="section-heading">
-                  <h2 id="batch-heading">Batch overview</h2>
-                  <p>{results.length} reconciliation {results.length === 1 ? 'record' : 'records'}</p>
-                </div>
-                <KpiCards summary={data.summary} totalRows={results.length} />
-                <BreakdownChart
-                  summary={data.summary}
-                  amountByStatus={amountByStatus}
-                  selectedStatus={selectedStatus}
-                  onSelectStatus={setSelectedStatus}
-                  msmeCount={msmeCount}
-                  onReviewOverdue={() => {
-                    handleClearFilters();
-                    setMsmeOnly(true);
-                    ledgerRef.current?.scrollIntoView();
-                    ledgerRef.current?.focus({ preventScroll: true });
-                  }}
-                />
-              </section>
+      <div className="workspace-shell" ref={frame}>
+        <button className="workspace-skip" type="button" onClick={() => document.getElementById('page-title')?.focus()}>Skip to content</button>
+        <WorkspaceSidebar page={page} />
+        <div className="workspace-body">
+          <Header page={page} health={health} onRefresh={() => void workspace.refreshHealth()} />
+          <main className="dashboard-main">
+            <PageHeading
+              {...pages[page]}
+              actions={page === 'overview' ? (
+                <>
+                  <button className="dashboard-button" type="button" disabled={busy} onClick={() => void workspace.loadDemo()}>
+                    {operation === 'demo' ? <LoaderCircle size={16} className="animate-spin" /> : <FlaskConical size={16} />} {operation === 'demo' ? 'Loading demo…' : 'Load demo'}
+                  </button>
+                  <button className="dashboard-button primary-button" type="button" disabled={busy} onClick={startUpload}><Plus size={17} /> New run</button>
+                </>
+              ) : page === 'reports' && batch ? (
+                <button className="dashboard-button" type="button" onClick={() => void exportRecords(batch.results, true)} disabled={exporting || !batch.results.length}>
+                  <Download size={16} /> {exporting ? 'Exporting…' : 'Export run CSV'}
+                </button>
+              ) : undefined}
+            />
 
-              <section id="ledger" className="dashboard-panel ledger-panel" ref={ledgerRef} tabIndex={-1} aria-labelledby="ledger-heading">
-                <div className="section-heading ledger-heading">
-                  <h2 id="ledger-heading">Reconciliation ledger</h2>
-                  <p>Open a record to review its match details and draft a follow-up.</p>
+            {(batch || runs.length > 0) && (
+              <div className="run-context">
+                <div className="run-context-label">
+                  <span>Active run</span>
+                  <strong>{batch?.label ?? 'Choose a saved run'}</strong>
+                  {batch && <span className="source-badge" data-source={batch.source}>{batch.source === 'demo' ? 'Demo data' : 'Uploaded files'}</span>}
+                  {currentRun && <time dateTime={currentRun.as_of_date}>{formatDate(currentRun.as_of_date)}</time>}
+                  {batch && !currentRun && <span className="source-badge">Session only</span>}
                 </div>
-                <FilterToolbar
-                  searchQuery={searchQuery}
-                  onSearchChange={setSearchQuery}
-                  selectedStatus={selectedStatus}
-                  onSelectStatus={setSelectedStatus}
-                  breakdown={data.summary.status_breakdown}
-                  totalCount={results.length}
-                  filteredCount={filteredRows.length}
-                  onExportCsv={() => downloadCsv(filteredRows)}
-                  msmeOnly={msmeOnly}
-                  onToggleMsmeOnly={() => setMsmeOnly((prev) => !prev)}
-                  msmeCount={msmeCount}
-                />
-                <ReconciliationTable
-                  rows={filteredRows}
-                  selectedResultId={selectedRecord?.result_id ?? null}
-                  onSelectRow={setSelectedRecord}
-                  hasActiveFilters={hasActiveFilters}
-                  onClearFilters={handleClearFilters}
-                />
-              </section>
-            </>
-          )}
-        </main>
+                {runs.length > 0 && (
+                  <select aria-label="Switch reconciliation run" value={currentRun?.run_id ?? ''} disabled={busy} onChange={(event) => void selectRun(event.target.value)}>
+                    <option value="" disabled>Choose a saved run</option>
+                    {currentRun && !runs.some(({ run_id }) => run_id === currentRun.run_id) && <option value={currentRun.run_id}>{currentRun.label}</option>}
+                    {runs.map(({ run_id, label, as_of_date }) => <option key={run_id} value={run_id}>{label} · {formatDate(as_of_date)}</option>)}
+                  </select>
+                )}
+              </div>
+            )}
+
+            {health === 'offline' && (
+              <div className="connection-banner" role="status">
+                <AlertCircle size={17} aria-hidden="true" /><p><strong>API offline.</strong> Connect to {API_BASE_URL} to run reconciliation and load saved data.</p>
+                <button type="button" onClick={() => void workspace.refreshHealth()}>Retry</button>
+              </div>
+            )}
+            {workspace.error && (
+              <div className="batch-notice batch-error" role="alert">
+                <AlertCircle size={17} aria-hidden="true" /><span>{workspace.error}</span>
+                <button type="button" onClick={() => workspace.setError(null)} aria-label="Dismiss error"><X size={16} /></button>
+              </div>
+            )}
+            {notice && (
+              <div className="batch-notice batch-success" role="status">
+                <CheckCircle2 size={17} aria-hidden="true" /><span>{notice}</span>
+                <button type="button" onClick={() => workspace.setNotice(null)} aria-label="Dismiss notification"><X size={16} /></button>
+              </div>
+            )}
+
+            {operation === 'open' && <LoadingPanel>Opening saved run…</LoadingPanel>}
+            {operation === 'demo' && <LoadingPanel>Reconciling the demo files…</LoadingPanel>}
+
+            {page === 'overview' && (
+              <>
+                {batch ? (
+                  <>
+                    <KpiCards summary={batch.summary} totalRows={batch.results.length} />
+                    <BreakdownChart
+                      summary={batch.summary}
+                      amountByStatus={amountByStatus}
+                      onSelectStatus={(status) => { window.location.hash = `reconciliation?status=${status}`; }}
+                      msmeCount={msmeCount}
+                      onReviewOverdue={() => { window.location.hash = 'exceptions?scope=overdue'; }}
+                    />
+                    <div className="overview-link-row"><a className="text-action" href="#reconciliation">Open reconciliation ledger <ArrowRight size={16} /></a><a className="text-action" href="#exceptions">Review exceptions <ArrowRight size={16} /></a></div>
+                  </>
+                ) : !busy && (
+                  <EmptyPanel title="Start your first reconciliation" action={<a className="text-action" href="#bank">Open bank statement upload <ArrowRight size={15} /></a>}>
+                    Add an invoice register and matching bank statement, or load the demo to explore a synthetic run.
+                  </EmptyPanel>
+                )}
+                <RunHistory {...runHistory} compact />
+              </>
+            )}
+
+            {page === 'bank' && (
+              <>
+                <section className="dashboard-panel list-panel">
+                  <header className="panel-heading"><div><h2>Statement and invoice register</h2><p>Use files that cover the same reconciliation period.</p></div></header>
+                  <UploadForm {...upload} />
+                </section>
+                {batch && <SourceDocuments title="Bank statement sources" documents={batch.documents.filter(({ doc_type }) => doc_type === 'BANK_STATEMENT')} />}
+              </>
+            )}
+
+            {page === 'invoices' && (batch ? <InvoiceRegister key={viewKey} records={batch.results} documents={batch.documents} onOpen={openRecord} /> : empty)}
+
+            {(page === 'reconciliation' || page === 'exceptions') && (batch ? (
+              <LedgerWorkspace
+                key={`${viewKey}:${route}`}
+                records={batch.results}
+                exceptions={page === 'exceptions'}
+                preset={query}
+                savedRun={Boolean(currentRun)}
+                selectedResultId={selectedResultId}
+                onSelect={openRecord}
+                onExport={exportRecords}
+                exportBusy={exporting}
+              />
+            ) : empty)}
+
+            {page === 'follow-ups' && (batch ? (
+              <FollowUpWorkspace key={viewKey} records={batch.results} onDraftSaved={workspace.refreshAudit} />
+            ) : empty)}
+
+            {page === 'reports' && (
+              <>
+                {batch ? <RunAnalytics summary={batch.summary} /> : empty}
+                <RunHistory {...runHistory} />
+              </>
+            )}
+
+            {page === 'audit' && (
+              !batch ? empty : !currentRun ? (
+                <EmptyPanel title="No saved audit trail">This is a session-only run. Saved audit events and source files require the v2 backend.</EmptyPanel>
+              ) : !audit ? (
+                <LoadingPanel>Loading audit events…</LoadingPanel>
+              ) : (
+                <>
+                  {audit.error && <div className="inline-message" role="alert"><span>{audit.error}</span><button type="button" className="text-action" onClick={workspace.refreshAudit}>Retry</button></div>}
+                  <AuditPanel documents={batch.documents} events={audit.events} eventsUnavailable={Boolean(audit.error)} />
+                </>
+              )
+            )}
+          </main>
+        </div>
       </div>
-      <ProofDrawer
-        record={selectedRecord}
-        onClose={() => setSelectedRecord(null)}
-      />
-
-      <UploadModal
-        isOpen={isUploadModalOpen}
-        onClose={() => setIsUploadModalOpen(false)}
-        onSubmit={handleUploadSubmit}
-        isSubmitting={isUploading}
-        error={uploadError}
-      />
+      <ProofDrawer key={selectedRecord?.result_id ?? 'closed'} record={selectedRecord} onClose={() => setSelectedResultId(null)} onReviewUpdated={workspace.applyReview} onDraftSaved={workspace.refreshAudit} />
+      <UploadModal {...upload} isOpen={uploadOpen} onClose={() => setUploadOpen(false)} />
     </>
   );
 }

@@ -83,3 +83,70 @@ export interface FollowUpResponse {
 export interface HealthResponse {
   status: 'ok' | string;
 }
+
+export type ReviewState =
+  | 'AUTO_APPROVED'
+  | 'PENDING_REVIEW'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'OVERRIDDEN';
+
+export type ReviewAction = 'APPROVE' | 'REJECT' | 'OVERRIDE';
+
+export interface ReconciliationResultV2 extends ReconciliationResult {
+  db_id: string;
+  review_state: ReviewState;
+  msme_45day_alert: boolean;
+  solver_used: string;
+  evidence_json: Record<string, unknown>;
+  flags: string[];
+}
+
+export interface RunSummary {
+  run_id: string;
+  label: string;
+  as_of_date: string;
+  engine_version: string;
+  status: string;
+  summary: ReconciliationSummary;
+  created_at: string;
+}
+
+export interface DocumentRecord {
+  id: string;
+  run_id: string;
+  doc_type: 'INVOICE_FILE' | 'BANK_STATEMENT' | string;
+  original_name: string;
+  mime_type: string;
+  byte_size: number;
+  sha256: string;
+  page_count: number | null;
+  parse_method: string;
+  status: string;
+  diagnostics: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface AuditEvent {
+  id: number;
+  run_id: string | null;
+  result_id: string | null;
+  actor: string;
+  action: string;
+  before_state: Record<string, unknown> | null;
+  after_state: Record<string, unknown> | null;
+  note: string | null;
+  created_at: string;
+}
+
+export interface RunDetailResponse {
+  run: RunSummary;
+  summary: ReconciliationSummary;
+  documents: DocumentRecord[];
+  results: ReconciliationResultV2[];
+}
+
+export interface FollowUpV2Response extends FollowUpResponse {
+  draft_id: string;
+  provider_used: string;
+}

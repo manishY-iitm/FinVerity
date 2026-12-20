@@ -7,7 +7,7 @@ import {
   ChevronRight,
   SearchX,
 } from 'lucide-react';
-import { ReconciliationResult } from '../types/contract';
+import { ReconciliationResult, ReconciliationResultV2 } from '../types/contract';
 import { formatConfidence, formatINR, isMsmeOverdue } from '../lib/format';
 import { getStatusMeta } from '../lib/statusMeta';
 
@@ -15,9 +15,9 @@ type SortKey = 'status' | 'buyer' | 'expected' | 'received' | 'variance' | 'over
 type SortDirection = 'asc' | 'desc';
 
 interface ReconciliationTableProps {
-  rows: ReconciliationResult[];
+  rows: Array<ReconciliationResult | ReconciliationResultV2>;
   selectedResultId: string | null;
-  onSelectRow: (row: ReconciliationResult) => void;
+  onSelectRow: (row: ReconciliationResult | ReconciliationResultV2) => void;
   hasActiveFilters: boolean;
   onClearFilters: () => void;
 }
@@ -67,6 +67,10 @@ export function ReconciliationTable({
     });
     return copy;
   }, [rows, sortKey, sortDir]);
+
+  function sortAria(key: SortKey) {
+    return sortKey === key ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined;
+  }
 
   const renderSortIcon = (key: SortKey) => {
     if (sortKey !== key) {
@@ -141,6 +145,7 @@ export function ReconciliationTable({
                   </span>
                   <span className="mobile-record-tags">
                     <span className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${meta.badgeClass}`}>{meta.label}</span>
+                    {'review_state' in row && <span className="source-badge">{String(row.review_state).toLowerCase().replace(/_/g, ' ')}</span>}
                     {isMsmeOverdue(row.days_overdue) && <span className="mobile-alert">45d+ MSME alert</span>}
                   </span>
                   <span className="mobile-amounts">
@@ -158,7 +163,7 @@ export function ReconciliationTable({
         <table aria-label="Reconciliation records" className="w-full min-w-[960px] border-collapse text-left">
           <thead>
             <tr className="border-b border-slate-200/90 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              <th className="py-3 pl-4 pr-3">
+              <th scope="col" aria-sort={sortAria('buyer')} className="py-3 pl-4 pr-3">
                 <button
                   type="button"
                   onClick={() => handleSort('buyer')}
@@ -168,8 +173,8 @@ export function ReconciliationTable({
                   {renderSortIcon('buyer')}
                 </button>
               </th>
-              <th className="px-3 py-3">Invoice ID(s)</th>
-              <th className="px-3 py-3">
+              <th scope="col" className="px-3 py-3">Invoice ID(s)</th>
+              <th scope="col" aria-sort={sortAria('status')} className="px-3 py-3">
                 <button
                   type="button"
                   onClick={() => handleSort('status')}
@@ -179,7 +184,7 @@ export function ReconciliationTable({
                   {renderSortIcon('status')}
                 </button>
               </th>
-              <th className="px-3 py-3 text-right">
+              <th scope="col" aria-sort={sortAria('expected')} className="px-3 py-3 text-right">
                 <button
                   type="button"
                   onClick={() => handleSort('expected')}
@@ -189,7 +194,7 @@ export function ReconciliationTable({
                   {renderSortIcon('expected')}
                 </button>
               </th>
-              <th className="px-3 py-3 text-right">
+              <th scope="col" aria-sort={sortAria('received')} className="px-3 py-3 text-right">
                 <button
                   type="button"
                   onClick={() => handleSort('received')}
@@ -199,7 +204,7 @@ export function ReconciliationTable({
                   {renderSortIcon('received')}
                 </button>
               </th>
-              <th className="px-3 py-3 text-right">
+              <th scope="col" aria-sort={sortAria('variance')} className="px-3 py-3 text-right">
                 <button
                   type="button"
                   onClick={() => handleSort('variance')}
@@ -209,7 +214,7 @@ export function ReconciliationTable({
                   {renderSortIcon('variance')}
                 </button>
               </th>
-              <th className="px-3 py-3">
+              <th scope="col" aria-sort={sortAria('overdue')} className="px-3 py-3">
                 <button
                   type="button"
                   onClick={() => handleSort('overdue')}
@@ -219,7 +224,7 @@ export function ReconciliationTable({
                   {renderSortIcon('overdue')}
                 </button>
               </th>
-              <th className="px-3 py-3">Reason</th>
+              <th scope="col" className="px-3 py-3">Reason</th>
               <th className="w-8 py-3 pr-3" aria-label="Open proof drawer" />
             </tr>
           </thead>
@@ -293,6 +298,21 @@ export function ReconciliationTable({
                       </span>
                       <span className="pl-1 text-[11px] text-slate-500 tabular-nums">
                         {formatConfidence(row.confidence)} confidence
+                        {'review_state' in row ? (
+                          <span
+                            className={`ml-1.5 rounded px-1 py-0 text-[9px] font-semibold uppercase ${
+                              row.review_state === 'APPROVED' || row.review_state === 'AUTO_APPROVED'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : row.review_state === 'REJECTED'
+                                  ? 'bg-rose-50 text-rose-700'
+                                  : row.review_state === 'OVERRIDDEN'
+                                    ? 'bg-indigo-50 text-indigo-700'
+                                    : 'bg-amber-50 text-amber-800'
+                            }`}
+                          >
+                            {row.review_state.replace(/_/g, ' ')}
+                          </span>
+                        ) : null}
                       </span>
                     </div>
                   </td>

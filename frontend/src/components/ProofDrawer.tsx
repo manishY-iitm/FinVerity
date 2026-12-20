@@ -8,17 +8,25 @@ import {
   Receipt,
   X,
 } from 'lucide-react';
-import { ReconciliationResult } from '../types/contract';
+import { ReconciliationResult, ReconciliationResultV2 } from '../types/contract';
 import { formatConfidence, formatDate, formatINR, isMsmeOverdue } from '../lib/format';
 import { getStatusMeta } from '../lib/statusMeta';
 import { FollowUpGenerator } from './FollowUpGenerator';
+import { ReviewControls } from './ReviewControls';
 
 interface ProofDrawerProps {
-  record: ReconciliationResult | null;
+  record: ReconciliationResult | ReconciliationResultV2 | null;
   onClose: () => void;
+  onReviewUpdated?: (updated: ReconciliationResultV2) => void;
+  onDraftSaved?: () => void;
 }
 
-export function ProofDrawer({ record, onClose }: ProofDrawerProps) {
+export function ProofDrawer({
+  record,
+  onClose,
+  onReviewUpdated,
+  onDraftSaved,
+}: ProofDrawerProps) {
   const [copiedUtr, setCopiedUtr] = useState(false);
 
   useEffect(() => {
@@ -91,7 +99,7 @@ export function ProofDrawer({ record, onClose }: ProofDrawerProps) {
             >
               {record.buyer_name || 'Unknown Counterparty'}
             </h2>
-            <p className="mt-0.5 font-mono text-xs text-slate-500">
+            <p className="mt-0.5 break-all font-mono text-xs text-slate-500">
               {record.gstin || 'No GSTIN provided'} · ID: {record.result_id}
             </p>
           </div>
@@ -161,14 +169,14 @@ export function ProofDrawer({ record, onClose }: ProofDrawerProps) {
           <div className="rounded-xl border border-slate-200 bg-white p-4">
             <h3 className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
               <FileText className="h-4 w-4 text-slate-500" />
-              Reconciliation Explanation
+              Discrepancy explanation
             </h3>
-            <p className="mt-1 text-xs font-medium text-indigo-700">{record.reason_short}</p>
+            <p className="mt-1 text-xs font-medium text-teal-800">{record.reason_short}</p>
             <p className="mt-2 text-sm leading-relaxed text-slate-700">{record.explanation}</p>
           </div>
 
           {/* Line-by-line Math Breakdown */}
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
             <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-4 py-2.5">
               <h3 className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
                 <Receipt className="h-4 w-4 text-slate-500" />
@@ -304,8 +312,13 @@ export function ProofDrawer({ record, onClose }: ProofDrawerProps) {
             </dl>
           </div>
 
+          {/* Human Review Controls (when persisted v2 record) */}
+          {'db_id' in record && record.db_id && onReviewUpdated ? (
+            <ReviewControls record={record} onUpdated={onReviewUpdated} />
+          ) : null}
+
           {/* Follow-Up Generator */}
-          <FollowUpGenerator record={record} />
+          <FollowUpGenerator record={record} onDraftSaved={onDraftSaved} />
         </div>
       </aside>
     </div>

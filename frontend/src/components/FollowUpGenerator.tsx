@@ -14,12 +14,14 @@ import {
   FollowUpResponse,
   FollowUpTone,
   ReconciliationResult,
+  ReconciliationResultV2,
 } from '../types/contract';
-import { generateFollowUp } from '../lib/api';
+import { generateFollowUp, generateFollowUpV2 } from '../lib/api';
 import { getSafeWhatsAppHref, isMsmeOverdue } from '../lib/format';
 
 interface FollowUpGeneratorProps {
-  record: ReconciliationResult;
+  record: ReconciliationResult | ReconciliationResultV2;
+  onDraftSaved?: () => void;
 }
 
 const TONE_OPTIONS: Array<{ value: FollowUpTone; label: string }> = [
@@ -33,7 +35,7 @@ const LANGUAGE_OPTIONS: Array<{ value: FollowUpLanguage; label: string }> = [
   { value: 'hinglish', label: 'Hinglish' },
 ];
 
-export function FollowUpGenerator({ record }: FollowUpGeneratorProps) {
+export function FollowUpGenerator({ record, onDraftSaved }: FollowUpGeneratorProps) {
   const defaultTone: FollowUpTone = isMsmeOverdue(record.days_overdue)
     ? 'msme_45day'
     : 'polite';
@@ -62,20 +64,26 @@ export function FollowUpGenerator({ record }: FollowUpGeneratorProps) {
     setCopied(false);
 
     try {
-      const response = await generateFollowUp({
-        result_id: record.result_id,
-        buyer_name: record.buyer_name,
-        invoice_ids: record.invoice_ids,
-        status: record.status,
-        amount_expected: record.amount_expected,
-        amount_received: record.amount_received,
-        variance_amount: record.variance_amount,
-        utr: record.utr,
-        days_overdue: record.days_overdue,
-        tone,
-        language,
-      });
+      const response =
+        'db_id' in record && record.db_id
+          ? await generateFollowUpV2(record.db_id, tone, language)
+          : await generateFollowUp({
+              result_id: record.result_id,
+              buyer_name: record.buyer_name,
+              invoice_ids: record.invoice_ids,
+              status: record.status,
+              amount_expected: record.amount_expected,
+              amount_received: record.amount_received,
+              variance_amount: record.variance_amount,
+              utr: record.utr,
+              days_overdue: record.days_overdue,
+              tone,
+              language,
+            });
       setDraft(response);
+      if ('db_id' in record && record.db_id && onDraftSaved) {
+        onDraftSaved();
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -111,12 +119,11 @@ export function FollowUpGenerator({ record }: FollowUpGeneratorProps) {
       <div className="flex items-start justify-between gap-2">
         <div>
           <h3 className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
-            <Sparkles className="h-4 w-4 text-indigo-600" />
+            <Sparkles className="h-4 w-4 text-teal-700" />
             Follow-Up Generator
           </h3>
           <p className="mt-0.5 text-xs text-slate-500">
-            Draft buyer-ready WhatsApp &amp; email messages via{' '}
-            <span className="font-mono text-[11px] text-slate-600">/api/followup</span>
+            Review the generated draft before sharing it. The backend may use a provider or a fallback template.
           </p>
         </div>
       </div>
@@ -134,12 +141,13 @@ export function FollowUpGenerator({ record }: FollowUpGeneratorProps) {
                 <button
                   key={opt.value}
                   type="button"
+                  aria-pressed={selected}
                   onClick={() => setTone(opt.value)}
                   className={`rounded-md px-2 py-1.5 text-xs font-medium transition-colors ${
                     selected
                       ? isMsme
                         ? 'bg-rose-600 text-white shadow-2xs'
-                        : 'bg-slate-900 text-white shadow-2xs'
+                        : 'bg-teal-800 text-white shadow-2xs'
                       : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                   }`}
                 >
@@ -162,10 +170,11 @@ export function FollowUpGenerator({ record }: FollowUpGeneratorProps) {
                   <button
                     key={opt.value}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => setLanguage(opt.value)}
                     className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                       selected
-                        ? 'bg-slate-900 text-white shadow-2xs'
+                        ? 'bg-teal-800 text-white shadow-2xs'
                         : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                     }`}
                   >
@@ -180,7 +189,7 @@ export function FollowUpGenerator({ record }: FollowUpGeneratorProps) {
             type="button"
             onClick={handleGenerate}
             disabled={isLoading}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 disabled:cursor-not-allowed disabled:opacity-65"
+            className="dashboard-button primary-button"
           >
             {isLoading ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -208,6 +217,7 @@ export function FollowUpGenerator({ record }: FollowUpGeneratorProps) {
             <div className="inline-flex gap-1 rounded-lg bg-slate-100 p-0.5">
               <button
                 type="button"
+                aria-pressed={activeChannel === 'whatsapp'}
                 onClick={() => setActiveChannel('whatsapp')}
                 className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                   activeChannel === 'whatsapp'
@@ -220,6 +230,7 @@ export function FollowUpGenerator({ record }: FollowUpGeneratorProps) {
               </button>
               <button
                 type="button"
+                aria-pressed={activeChannel === 'email'}
                 onClick={() => setActiveChannel('email')}
                 className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                   activeChannel === 'email'
@@ -227,7 +238,7 @@ export function FollowUpGenerator({ record }: FollowUpGeneratorProps) {
                     : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
-                <Mail className="h-3.5 w-3.5 text-indigo-600" />
+                <Mail className="h-3.5 w-3.5 text-teal-700" />
                 Email
               </button>
             </div>

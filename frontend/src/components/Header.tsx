@@ -1,9 +1,73 @@
-import { LayoutDashboard, List, ShieldCheck } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import {
+  ChartNoAxesCombined, ChevronRight, ClipboardList, History, Landmark, LayoutDashboard,
+  ListChecks, Menu, MessageSquareText, ShieldCheck, TriangleAlert, X,
+} from 'lucide-react';
+import type { WorkspacePage } from '../lib/workspace';
 
-interface HeaderProps {
-  healthStatus: 'checking' | 'live' | 'offline';
-  onRefreshHealth: () => void;
-  hasData: boolean;
+const groups = [
+  {
+    name: 'Workspace',
+    links: [
+      { page: 'overview', label: 'Overview', icon: LayoutDashboard },
+      { page: 'invoices', label: 'Invoices', icon: ClipboardList },
+      { page: 'bank', label: 'Bank statements', icon: Landmark },
+      { page: 'reconciliation', label: 'Reconciliation', icon: ListChecks },
+      { page: 'exceptions', label: 'Exceptions', icon: TriangleAlert },
+      { page: 'follow-ups', label: 'Follow-ups', icon: MessageSquareText },
+    ],
+  },
+  {
+    name: 'Insights',
+    links: [
+      { page: 'reports', label: 'Reports & analytics', icon: ChartNoAxesCombined },
+      { page: 'audit', label: 'Audit trail', icon: History },
+    ],
+  },
+] as const;
+
+const pages = groups.flatMap(({ links }) => [...links]);
+const pageNames = new Map<WorkspacePage, string>(pages.map(({ page, label }) => [page, label]));
+
+export function readWorkspacePage(): WorkspacePage {
+  const value = window.location.hash.slice(1).split('?')[0] as WorkspacePage;
+  return pageNames.has(value) ? value : 'overview';
+}
+
+function Brand() {
+  return (
+    <a href="#overview" className="workspace-brand" aria-label="FinVerity overview">
+      <span className="workspace-mark"><ShieldCheck size={21} strokeWidth={1.9} aria-hidden="true" /></span>
+      FinVerity
+    </a>
+  );
+}
+
+function WorkspaceLinks({ page, onNavigate }: { page: WorkspacePage; onNavigate?: () => void }) {
+  return (
+    <nav className="workspace-navigation" aria-label="Workspace">
+      {groups.map(({ name, links }) => (
+        <div className="nav-group" key={name}>
+          <p>{name}</p>
+          {links.map(({ page: target, label, icon: Icon }) => (
+            <a key={target} href={`#${target}`} onClick={onNavigate} aria-current={page === target ? 'page' : undefined}>
+              <Icon size={17} strokeWidth={1.75} aria-hidden="true" />
+              <span>{label}</span>
+            </a>
+          ))}
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+export function WorkspaceSidebar({ page }: { page: WorkspacePage }) {
+  return (
+    <aside className="workspace-sidebar">
+      <Brand />
+      <WorkspaceLinks page={page} />
+    </aside>
+  );
 }
 
 const healthLabels = {
@@ -12,28 +76,51 @@ const healthLabels = {
   offline: 'API offline',
 };
 
-export function Header({ healthStatus, onRefreshHealth, hasData }: HeaderProps) {
+export function Header({ page, health, onRefresh }: {
+  page: WorkspacePage;
+  health: keyof typeof healthLabels;
+  onRefresh: () => void;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setMenuOpen(false);
+      document.getElementById('workspace-menu-button')?.focus();
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [menuOpen]);
+
   return (
-    <header className="app-header">
-      <div className="app-header-inner">
-        <a href="#overview" className="brand">
-          <span className="brand-mark"><ShieldCheck size={20} aria-hidden="true" /></span>
-          <span>FinVerity</span>
-        </a>
-        <nav aria-label="Dashboard sections">
-          <a href="#overview" className="section-link"><LayoutDashboard size={15} /> Overview</a>
-          {hasData && <a href="#ledger" className="section-link"><List size={16} /> Ledger</a>}
-        </nav>
+    <header className="workspace-header">
+      <div className="mobile-brand">
         <button
           type="button"
-          onClick={onRefreshHealth}
-          className="health-button"
-          data-health={healthStatus}
-          aria-label={`${healthLabels[healthStatus]}. Check API connection`}
+          className="workspace-menu-button"
+          id="workspace-menu-button"
+          aria-expanded={menuOpen}
+          aria-controls="mobile-workspace-nav"
+          aria-label={menuOpen ? 'Close workspace navigation' : 'Open workspace navigation'}
+          onClick={() => setMenuOpen(!menuOpen)}
         >
-          <span className="health-dot" aria-hidden="true" />
-          <span role="status">{healthLabels[healthStatus]}</span>
+          {menuOpen ? <X size={21} /> : <Menu size={21} />}
         </button>
+        <Brand />
+      </div>
+      <div className="workspace-crumb">
+        <span>Workspace</span>
+        <ChevronRight size={14} aria-hidden="true" />
+        <strong>{pageNames.get(page)}</strong>
+      </div>
+      <button className="health-button" data-health={health} aria-label={`${healthLabels[health]}. Check API connection`} type="button" onClick={onRefresh}>
+        <span className="health-dot" aria-hidden="true" />
+        <span role="status">{healthLabels[health]}</span>
+      </button>
+      <div id="mobile-workspace-nav" className="mobile-workspace-nav" hidden={!menuOpen}>
+        <WorkspaceLinks page={page} onNavigate={() => setMenuOpen(false)} />
       </div>
     </header>
   );

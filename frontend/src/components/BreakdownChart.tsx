@@ -6,14 +6,13 @@ import { getStatusMeta } from '../lib/statusMeta';
 interface BreakdownChartProps {
   summary: ReconciliationSummary;
   amountByStatus: Partial<Record<ReconciliationStatus, number>>;
-  selectedStatus: ReconciliationStatus | 'ALL';
-  onSelectStatus: (status: ReconciliationStatus | 'ALL') => void;
+  onSelectStatus: (status: ReconciliationStatus) => void;
   msmeCount: number;
   onReviewOverdue: () => void;
 }
 
 export function BreakdownChart({
-  summary, amountByStatus, selectedStatus, onSelectStatus, msmeCount, onReviewOverdue,
+  summary, amountByStatus, onSelectStatus, msmeCount, onReviewOverdue,
 }: BreakdownChartProps) {
   const statuses = ALL_STATUSES.map((status) => ({
     ...getStatusMeta(status),
@@ -40,9 +39,8 @@ export function BreakdownChart({
               key={key}
               type="button"
               className="legend-button"
-              aria-pressed={key === selectedStatus}
               title={`${label} · ${formatINR(amountByStatus[key] ?? 0)} in record value`}
-              onClick={() => onSelectStatus(key === selectedStatus ? 'ALL' : key)}
+              onClick={() => onSelectStatus(key)}
             >
               <span className="legend-dot" style={{ backgroundColor: chartColor }} aria-hidden="true" />
               <span>{label}</span>

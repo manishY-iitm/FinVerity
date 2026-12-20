@@ -10,9 +10,11 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
+from .db import init_db
 from .llm_service import MEDIA_TYPES, extract_document, generate_followup
 from .matcher import reconcile
 from .models import BankCredit, FollowupRequest, FollowupResponse, HealthResponse, Invoice, ReconcileResponse
+from .v2_routes import router as v2_router
 
 DEMO_DIR = Path(__file__).resolve().parents[1] / "shared" / "demo_data"
 DEMO_DATE = date(2026, 12, 20)
@@ -20,13 +22,15 @@ MAX_FILE_BYTES = 5 * 1024 * 1024
 MAX_ROWS = 250
 T = TypeVar("T", bound=BaseModel)
 
-app = FastAPI(title="FinVerity")
+app = FastAPI(title="Reconova AI (FinVerity)")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
+init_db()
+app.include_router(v2_router)
 
 
 def csv_rows(data: bytes, model: type[T]) -> list[dict]:
