@@ -162,7 +162,13 @@
   }
   .workspace-sidebar .workspace-mark { width: 26px; height: 26px; color: #ff4c1c; background: transparent; }
   .workspace-sidebar .nav-group a { min-height: 42px; }
-  .workspace-sidebar .nav-group a[aria-current="page"] { box-shadow: none; background: var(--fill-accent); color: var(--on-accent); }
+  .workspace-sidebar .nav-group a[aria-current="page"] {
+    background: color-mix(in srgb, var(--surface) 30%, var(--accent-soft));
+    color: var(--ink);
+    box-shadow: inset 3px 0 color-mix(in srgb, var(--accent) 75%, var(--surface));
+    font-weight: 620;
+  }
+  .workspace-sidebar .nav-group a[aria-current="page"] svg { color: var(--accent-dark); }
   .workspace-navigation { padding-bottom: 24px; }
   .sidebar-upload {
     display: grid; gap: 9px; margin-top: auto; padding: 16px 13px; background: linear-gradient(155deg, #211c19, #35190f 74%, #713018); color: #fffaf2;

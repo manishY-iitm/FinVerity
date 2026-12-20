@@ -71,4 +71,6 @@
 
 - [x] Linked landing hero and workflow with scroll-driven particles, glow and invoice motion. Checked reverse scrolling, keyboard navigation, pause and reduced motion.
 
+- [x] Softened selected sidebar items and verified contrast in both themes.
+
 ## BLOCKERS / CONTRACT REQUESTS
