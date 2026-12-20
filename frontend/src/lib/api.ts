@@ -1,3 +1,5 @@
+import type { AllocationLedger, CandidateReview, Investigation, ParsedRecords } from '../types/allocation';
+
 import {
   AuditEvent,
   FollowUpLanguage,
@@ -201,6 +203,27 @@ export async function generateFollowUpV2(
   );
 }
 
-export function getRunExportCsv(runId: string): Promise<Blob> {
-  return request(`/api/v2/runs/${encodeURIComponent(runId)}/export.csv`, (response) => response.blob());
+export function getRunExportCsv(runId: string, ledgerView = false): Promise<Blob> {
+  return request(`/api/v2/runs/${encodeURIComponent(runId)}/export.csv${ledgerView ? '?view=ledger' : ''}`, (response) => response.blob());
+}
+
+
+export function getAllocationLedger(runId: string): Promise<AllocationLedger> {
+  return requestJson(`/api/v2/runs/${encodeURIComponent(runId)}/ledger`);
+}
+
+export function getParsedRecords(runId: string): Promise<ParsedRecords> {
+  return requestJson(`/api/v2/runs/${encodeURIComponent(runId)}/records`);
+}
+
+export function getInvestigation(runId: string): Promise<Investigation> {
+  return requestJson(`/api/v2/runs/${encodeURIComponent(runId)}/investigation`);
+}
+
+export function submitCandidateReview(runId: string, candidateId: string, payload: CandidateReview): Promise<AllocationLedger> {
+  return requestJson(`/api/v2/runs/${encodeURIComponent(runId)}/matches/${encodeURIComponent(candidateId)}/review`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
 }

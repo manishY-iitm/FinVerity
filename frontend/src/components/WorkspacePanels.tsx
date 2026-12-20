@@ -58,7 +58,7 @@ export function RunHistory({
       <header className="panel-heading">
         <div>
           <h2 id="history-title">{compact ? 'Recent runs' : 'Run history'}</h2>
-          <p>Each row represents a single reconciliation run.</p>
+          <p>Figures are from the original run summary. Open a run to see its confirmed ledger balances.</p>
         </div>
         {compact && runs.length > 0 && <a href="#reports" className="text-action">View reports <ArrowUpRight size={15} /></a>}
       </header>

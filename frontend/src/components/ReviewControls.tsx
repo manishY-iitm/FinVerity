@@ -134,7 +134,7 @@ export function ReviewControls({ record, onUpdated }: ReviewControlsProps) {
           type="button"
           disabled={isSaving !== null}
           onClick={() => void handleAction('APPROVE')}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-medium text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-xs font-medium text-white transition-colors hover:bg-emerald-800 disabled:opacity-60"
         >
           {isSaving === 'APPROVE' ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />

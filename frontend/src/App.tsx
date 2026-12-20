@@ -5,6 +5,7 @@ import { AlertCircle, ArrowRight, CheckCircle2, Download, FlaskConical, LoaderCi
 import { API_BASE_URL, getRunExportCsv } from './lib/api';
 import { downloadCsv, saveCsv } from './lib/csv';
 import { formatDate, isMsmeOverdue } from './lib/format';
+import { useAllocationLedger } from './lib/useAllocationLedger';
 import { messageFor, useWorkspace } from './lib/useWorkspace';
 import type { LedgerRecord, WorkspacePage } from './lib/workspace';
 import { Header, readWorkspacePage, WorkspaceSidebar } from './components/Header';
@@ -13,7 +14,9 @@ import { KpiCards } from './components/KpiCards';
 import { InvoiceRegister } from './components/InvoiceRegister';
 import { LedgerWorkspace } from './components/LedgerWorkspace';
 import { FollowUpWorkspace } from './components/FollowUpWorkspace';
-import { RunAnalytics } from './components/Reports';
+import { AllocationInvoices, AllocationOverview, AllocationWorkspace } from './components/AllocationWorkspace';
+import { InvestigationWorkspace } from './components/InvestigationWorkspace';
+import { LedgerAnalytics, RunAnalytics } from './components/Reports';
 import { AuditPanel } from './components/AuditPanel';
 import { ProofDrawer } from './components/ProofDrawer';
 import { UploadForm, UploadModal } from './components/UploadModal';
@@ -42,6 +45,20 @@ export default function App() {
   const frame = useRef<HTMLDivElement>(null);
 
   const currentRun = batch?.run;
+  const allocation = useAllocationLedger(currentRun?.run_id, () => {
+    workspace.setNotice('Settlement decision saved.');
+    workspace.refreshAudit();
+  });
+  const allocationData = allocation.snapshot?.state === 'ready' ? allocation.snapshot.data : null;
+  const waitingForLedger = currentRun && !allocationData && allocation.snapshot?.state !== 'legacy';
+  const blockedAllocation = waitingForLedger ? (
+    allocation.snapshot?.state === 'error' ? (
+      <div className="inline-message" role="alert">
+        <span>{allocation.snapshot.message}</span>
+        <button type="button" className="text-action" onClick={allocation.refresh}>Retry ledger</button>
+      </div>
+    ) : <LoadingPanel>Loading allocation balances and evidence…</LoadingPanel>
+  ) : null;
   const selectedRecord = batch?.results.find(({ result_id }) => selectedResultId === result_id) ?? null;
   const hasDialog = uploadOpen || selectedRecord !== null;
   const busy = operation !== null;
@@ -112,7 +129,7 @@ export default function App() {
     workspace.setError(null);
     try {
       if (complete && currentRun) {
-        const file = await getRunExportCsv(currentRun.run_id);
+        const file = await getRunExportCsv(currentRun.run_id, Boolean(allocationData));
         saveCsv(file, `finverity-${currentRun.as_of_date}.csv`);
         workspace.refreshAudit();
       } else {
@@ -179,8 +196,8 @@ export default function App() {
                   </button>
                   <button className="dashboard-button primary-button" type="button" disabled={busy} onClick={startUpload}><Plus size={17} /> New run</button>
                 </>
-              ) : page === 'reports' && batch ? (
-                <button className="dashboard-button" type="button" onClick={() => void exportRecords(batch.results, true)} disabled={exporting || !batch.results.length}>
+              ) : page === 'reports' && batch && !waitingForLedger ? (
+                <button className="dashboard-button" type="button" onClick={() => void exportRecords(batch.results, true)} disabled={exporting || (!allocationData && !batch.results.length)}>
                   <Download size={16} /> {exporting ? 'Exporting…' : 'Export run CSV'}
                 </button>
               ) : undefined}
@@ -229,7 +246,7 @@ export default function App() {
 
             {page === 'overview' && (
               <>
-                {batch ? (
+                {blockedAllocation ?? (allocationData ? <AllocationOverview ledger={allocationData.ledger} /> : batch ? (
                   <>
                     <KpiCards summary={batch.summary} totalRows={batch.results.length} />
                     <BreakdownChart
@@ -245,7 +262,7 @@ export default function App() {
                   <EmptyPanel title="Start your first reconciliation" action={<a className="text-action" href="#bank">Open bank statement upload <ArrowRight size={15} /></a>}>
                     Add an invoice register and matching bank statement, or load the demo to explore a synthetic run.
                   </EmptyPanel>
-                )}
+                ))}
                 <RunHistory {...runHistory} compact />
               </>
             )}
@@ -260,9 +277,16 @@ export default function App() {
               </>
             )}
 
-            {page === 'invoices' && (batch ? <InvoiceRegister key={viewKey} records={batch.results} documents={batch.documents} onOpen={openRecord} /> : empty)}
+            {page === 'invoices' && (blockedAllocation ?? (batch ? (
+              allocationData ? <AllocationInvoices key={viewKey} data={allocationData} documents={batch.documents} />
+                : <InvoiceRegister key={viewKey} records={batch.results} documents={batch.documents} onOpen={openRecord} />
+            ) : empty))}
 
-            {(page === 'reconciliation' || page === 'exceptions') && (batch ? (
+            {(page === 'reconciliation' || page === 'exceptions') && (blockedAllocation ?? (batch ? (allocationData ? (
+              page === 'reconciliation' ? (
+                <AllocationWorkspace key={`${viewKey}:${route}`} data={allocationData} documents={batch.documents} initial={query.get('scope')} onReview={allocation.review} onReload={allocation.refresh} />
+              ) : <InvestigationWorkspace key={`${viewKey}:${route}`} investigation={allocationData.investigation} documents={batch.documents} initial={query.get('scope')} />
+            ) : (
               <LedgerWorkspace
                 key={`${viewKey}:${route}`}
                 records={batch.results}
@@ -274,15 +298,15 @@ export default function App() {
                 onExport={exportRecords}
                 exportBusy={exporting}
               />
-            ) : empty)}
+            )) : empty))}
 
             {page === 'follow-ups' && (batch ? (
-              <FollowUpWorkspace key={viewKey} records={batch.results} onDraftSaved={workspace.refreshAudit} />
+              <FollowUpWorkspace key={`${viewKey}:${route}`} records={batch.results} initialRecord={query.get('record')} onDraftSaved={workspace.refreshAudit} />
             ) : empty)}
 
             {page === 'reports' && (
               <>
-                {batch ? <RunAnalytics summary={batch.summary} /> : empty}
+                {blockedAllocation ?? (allocationData ? <LedgerAnalytics ledger={allocationData.ledger} /> : batch ? <RunAnalytics summary={batch.summary} /> : empty)}
                 <RunHistory {...runHistory} />
               </>
             )}

@@ -6,10 +6,11 @@ import { isMatched, recordMatches, type LedgerRecord } from '../lib/workspace';
 import { FollowUpGenerator } from './FollowUpGenerator';
 import { EmptyPanel } from './WorkspacePanels';
 
-export function FollowUpWorkspace({ records, onDraftSaved }: { records: LedgerRecord[]; onDraftSaved: () => void }) {
-  const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [scope, setScope] = useState<'exceptions' | 'all'>('exceptions');
+export function FollowUpWorkspace({ records, initialRecord, onDraftSaved }: { records: LedgerRecord[]; initialRecord?: string | null; onDraftSaved: () => void }) {
+  const initialMatch = records.find((row) => initialRecord && (row.invoice_ids.includes(initialRecord) || row.txn_id === initialRecord));
+  const [query, setQuery] = useState(initialRecord ?? '');
+  const [selectedId, setSelectedId] = useState<string | null>(initialMatch?.result_id ?? null);
+  const [scope, setScope] = useState<'exceptions' | 'all'>(initialRecord ? 'all' : 'exceptions');
   const inputId = useId();
   const composerTitle = useRef<HTMLHeadingElement>(null);
   const visible = records.filter((row) => (scope === 'all' || !isMatched(row)) && recordMatches(row, query.trim().toLowerCase()));
@@ -18,7 +19,7 @@ export function FollowUpWorkspace({ records, onDraftSaved }: { records: LedgerRe
   return (
     <div className="workbench-grid">
       <section className="dashboard-panel list-panel">
-        <header className="panel-heading"><div><h2>Choose a record</h2><p>Prioritize unpaid and disputed payments.</p></div></header>
+        <header className="panel-heading"><div><h2>Choose a record</h2><p>Drafts use the original reconciliation record. Verify amounts against the allocation ledger before sharing.</p></div></header>
         <div className="enterprise-controls">
           <label className="workspace-search" htmlFor={inputId}><Search size={16} aria-hidden="true" /><span className="sr-only">Search follow-up records</span>
             <input id={inputId} type="search" placeholder="Search buyer or invoice" value={query} onChange={(event) => setQuery(event.target.value)} />

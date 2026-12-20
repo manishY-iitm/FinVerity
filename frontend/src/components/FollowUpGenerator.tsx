@@ -222,7 +222,7 @@ export function FollowUpGenerator({ record, onDraftSaved }: FollowUpGeneratorPro
                 className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                   activeChannel === 'whatsapp'
                     ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-500 hover:text-slate-800'
+                    : 'text-slate-600 hover:text-slate-800'
                 }`}
               >
                 <MessageCircle className="h-3.5 w-3.5 text-emerald-600" />
@@ -235,7 +235,7 @@ export function FollowUpGenerator({ record, onDraftSaved }: FollowUpGeneratorPro
                 className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                   activeChannel === 'email'
                     ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-500 hover:text-slate-800'
+                    : 'text-slate-600 hover:text-slate-800'
                 }`}
               >
                 <Mail className="h-3.5 w-3.5 text-teal-700" />
@@ -267,7 +267,7 @@ export function FollowUpGenerator({ record, onDraftSaved }: FollowUpGeneratorPro
                   href={safeWaHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-emerald-600 px-2.5 text-xs font-medium text-white transition-colors hover:bg-emerald-700"
+                  className="dashboard-button primary-button"
                 >
                   <MessageCircle className="h-3.5 w-3.5" />
                   Open in WhatsApp

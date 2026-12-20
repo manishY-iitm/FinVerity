@@ -20,8 +20,7 @@ export function KpiCards({ summary, totalRows }: KpiCardsProps) {
     <dl className="metric-grid" aria-label="Batch totals">
       {cards.map(({ label, value, detail, Icon, tone }) => (
         <div className="dashboard-panel metric-card" key={label}>
-          <span className="metric-icon" data-tone={tone}><Icon size={18} aria-hidden="true" /></span>
-          <dt>{label}</dt>
+          <dt><span className="metric-icon" data-tone={tone}><Icon size={18} aria-hidden="true" /></span>{label}</dt>
           <dd className="metric-value">{value}</dd>
           <dd className="metric-note">{detail}</dd>
         </div>
