@@ -15,7 +15,7 @@ export function messageFor(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
 }
 
-export function useWorkspace() {
+export function useWorkspace(enabled = true) {
   const [health, setHealth] = useState<Health>('checking');
   const [mode, setMode] = useState<ApiMode>('checking');
   const [batch, setBatch] = useState<Batch | null>(null);
@@ -68,6 +68,7 @@ export function useWorkspace() {
   }, [loadHistory]);
 
   useEffect(() => {
+    if (!enabled) return;
     void refreshHealth();
     const timer = window.setInterval(async () => {
       setHealth(await checkHealth() ? 'live' : 'offline');
@@ -76,7 +77,7 @@ export function useWorkspace() {
       window.clearInterval(timer);
       historyRequest.current += 1;
     };
-  }, [refreshHealth]);
+  }, [enabled, refreshHealth]);
 
   useEffect(() => {
     if (!notice) return;
@@ -85,7 +86,7 @@ export function useWorkspace() {
   }, [notice]);
 
   useEffect(() => {
-    if (!activeRunId) return;
+    if (!enabled || !activeRunId) return;
     let current = true;
     setAudit((previous) => previous?.runId === activeRunId ? { ...previous, error: null } : null);
     void getRunAuditV2(activeRunId).then(
@@ -101,7 +102,7 @@ export function useWorkspace() {
       },
     );
     return () => { current = false; };
-  }, [activeRunId, auditRevision]);
+  }, [activeRunId, auditRevision, enabled]);
 
   const refreshAudit = useCallback(() => setAuditRevision((version) => version + 1), []);
 

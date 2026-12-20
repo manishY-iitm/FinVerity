@@ -33,7 +33,8 @@ const pageNames = new Map<WorkspacePage, string>(pages.map(({ page, label }) => 
 
 export function readWorkspacePage(): WorkspacePage {
   const value = window.location.hash.slice(1).split('?')[0] as WorkspacePage;
-  return value === 'welcome' || pageNames.has(value) ? value : 'overview';
+  if (!value || value === 'welcome') return 'welcome';
+  return pageNames.has(value) ? value : 'overview';
 }
 
 function Brand() {

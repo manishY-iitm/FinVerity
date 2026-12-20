@@ -43,10 +43,10 @@ const pages: Record<WorkspacePage, { title: string; description: string }> = {
 };
 
 export default function App() {
-  const workspace = useWorkspace();
+  const [page, setPage] = useState(readWorkspacePage);
+  const workspace = useWorkspace(page !== 'welcome');
   const { batch, operation, notice, health, mode, runs, audit } = workspace;
   const [route, setRoute] = useState(window.location.hash);
-  const [page, setPage] = useState(readWorkspacePage);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [selectedResultId, setSelectedResultId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -57,7 +57,7 @@ export default function App() {
   const frame = useRef<HTMLDivElement>(null);
 
   const currentRun = batch?.run;
-  const allocation = useAllocationLedger(currentRun?.run_id, () => {
+  const allocation = useAllocationLedger(page === 'welcome' ? undefined : currentRun?.run_id, () => {
     workspace.setNotice('Settlement decision saved.');
     workspace.refreshAudit();
   });

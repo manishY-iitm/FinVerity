@@ -1,118 +1,117 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowRight, FileText, GitMerge, Landmark, MessageSquareText, ShieldCheck } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowDown, ArrowDownRight, ArrowRight, Check, FileText, Landmark, ShieldCheck } from 'lucide-react';
+import ledgerFold from '../assets/ledger-fold.webp';
+import './welcome.css';
 
-function LedgerLight() {
-  const canvas = useRef<HTMLCanvasElement>(null);
+const workflow = [
+  {
+    label: 'Match payments',
+    title: 'Bring the ledger and bank statement together.',
+    description: 'Upload the invoice register and the corresponding bank statement. FinVerity records confirmed allocations and holds uncertain matches for review.',
+    href: '#bank',
+    action: 'Upload documents',
+    example: 'Confirmed allocation',
+    entries: [['Invoice', 'INV-1042'], ['Invoice total', '₹28,000'], ['Bank credit', '₹28,000']],
+  },
+  {
+    label: 'Investigate discrepancies',
+    title: 'See where the numbers stopped agreeing.',
+    description: 'Find short payments, missing invoices, and unallocated credits. Open the source evidence before confirming or correcting a match.',
+    href: '#exceptions',
+    action: 'Open discrepancies',
+    example: 'Short payment',
+    entries: [['Invoice', 'INV-1042'], ['Invoice total', '₹28,000'], ['Bank credit', '₹21,000'], ['Outstanding', '₹7,000']],
+  },
+  {
+    label: 'Draft a follow-up',
+    title: 'Ask the buyer about the difference.',
+    description: 'Generate a message from the reconciliation record, then edit it and review the recipient before sharing it by email or WhatsApp.',
+    href: '#follow-ups',
+    action: 'Open follow-ups',
+    example: 'Draft for review',
+    entries: [['Invoice', 'INV-1042'], ['Subject', 'Confirm the remaining payment'], ['Draft', 'Could you confirm the expected payment date for the remaining ₹7,000?']],
+  },
+];
 
-  useEffect(() => {
-    const node = canvas.current;
-    const ctx = node?.getContext('2d');
-    if (!node || !ctx) return;
-    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let frame = 0;
-    let inView = false;
-    let lastFrame = 0;
-    let time = 0;
-
-    function draw() {
-      if (!node || !ctx) return;
-      const width = node.width;
-      const height = node.height;
-      ctx.clearRect(0, 0, width, height);
-      for (let index = 0; index < 38; index += 1) {
-        const phase = index / 37;
-        const y = height * (0.18 + 0.69 * phase);
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.bezierCurveTo(width * 0.39, y * 0.8, width * 0.60, height * (0.6 + Math.sin(time + phase * 6) * 0.15), width, height * (0.52 + phase * 0.48));
-        ctx.strokeStyle = `rgba(255,${Math.round(110 + phase * 68)},58,${0.04 + phase * 0.22})`;
-        ctx.stroke();
-      }
-    }
-
-    function tick(now: number) {
-      if (now - lastFrame >= 32) {
-        if (lastFrame) time += Math.min(now - lastFrame, 42) * 0.00045;
-        lastFrame = now;
-        draw();
-      }
-      frame = window.requestAnimationFrame(tick);
-    }
-
-    const sync = () => {
-      window.cancelAnimationFrame(frame);
-      lastFrame = 0;
-      if (inView && !document.hidden && !preference.matches) frame = window.requestAnimationFrame(tick);
-    };
-    const size = new ResizeObserver(([entry]) => {
-      if (!entry) return;
-      node.width = Math.min(850, Math.max(1, Math.round(entry.contentRect.width)));
-      node.height = Math.max(1, Math.round(entry.contentRect.height));
-      draw();
-    });
-    const intersection = new IntersectionObserver(([entry]) => { inView = Boolean(entry?.isIntersecting); sync(); });
-    size.observe(node);
-    intersection.observe(node);
-    preference.addEventListener('change', sync);
-    document.addEventListener('visibilitychange', sync);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      size.disconnect();
-      intersection.disconnect();
-      preference.removeEventListener('change', sync);
-      document.removeEventListener('visibilitychange', sync);
-    };
-  }, []);
-
-  return <canvas ref={canvas} className="ledger-light" aria-hidden="true" />;
+function scrollToWorkflow() {
+  const section = document.getElementById('landing-workflow');
+  section?.focus({ preventScroll: true });
+  section?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
 }
 
 export function Welcome() {
-  const [view, setView] = useState<'matched' | 'review'>('matched');
+  const [active, setActive] = useState(0);
+  const step = workflow[active];
+
   return (
-    <div className="welcome-page">
-      <header className="welcome-header">
-        <a className="workspace-brand" href="#welcome"><span className="workspace-mark"><ShieldCheck size={21} /></span>FinVerity</a>
-        <a className="dashboard-button" href="#overview">Open workspace <ArrowRight size={16} /></a>
+    <div className="editorial-landing">
+      <header className="editorial-header">
+        <a className="editorial-brand" href="#welcome" aria-label="FinVerity home">
+          <ShieldCheck size={24} strokeWidth={1.6} aria-hidden="true" /> FinVerity
+        </a>
+        <button className="editorial-header-link" type="button" onClick={scrollToWorkflow}>How it works</button>
+        <a className="editorial-workspace" href="#overview">Open workspace <ArrowDownRight size={17} aria-hidden="true" /></a>
       </header>
-      <main className="welcome-main">
-        <section className="welcome-hero">
-          <div className="welcome-copy">
-            <p className="page-eyebrow">Finance operations</p>
-            <h1 id="page-title" tabIndex={-1}>Know what came in.<br /><em>Know what’s missing.</em></h1>
-            <p>Reconcile invoices against bank payments, investigate differences, and draft follow-ups from the same workspace.</p>
-            <div className="page-actions">
-              <a className="dashboard-button primary-button" href="#bank">Start reconciliation <ArrowRight size={16} /></a>
-              <button type="button" className="dashboard-button" onClick={() => document.getElementById('welcome-workflow')?.scrollIntoView({behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'})}>See the workflow <ArrowDown size={16} /></button>
+
+      <main className="editorial-main">
+        <section className="editorial-hero" aria-labelledby="page-title">
+          <div className="editorial-hero-inner">
+            <div className="editorial-hero-copy">
+              <p className="editorial-kicker">Invoice &amp; payment reconciliation</p>
+              <h1 id="page-title" tabIndex={-1}>Make the<br /><em>books agree.</em></h1>
+              <p className="editorial-summary">Match invoices to bank payments. See what’s missing, find the evidence, and follow up with confidence.</p>
+              <div className="editorial-hero-actions">
+                <a className="editorial-button" href="#bank">Start reconciliation <ArrowRight size={17} aria-hidden="true" /></a>
+                <button className="editorial-text-button" type="button" onClick={scrollToWorkflow}>See how it works <ArrowDown size={16} aria-hidden="true" /></button>
+              </div>
             </div>
+            <figure className="editorial-art">
+              <img src={ledgerFold} alt="Interwoven ivory and rust-orange ledger sheets folded into a continuous ribbon" width="1200" height="1200" fetchPriority="high" />
+            </figure>
           </div>
-          <div className="welcome-illustration">
-            <LedgerLight />
-            <div className="welcome-diagram">
-              <p className="page-eyebrow">Illustrative workflow</p>
-              <div className="welcome-sources"><span><FileText size={19} /> Invoice register</span><span><Landmark size={19} /> Bank statement</span></div>
-              <div className="welcome-join"><GitMerge size={23} aria-hidden="true" /></div>
-              <div className="welcome-result" aria-live="polite">
-                <strong>{view === 'matched' ? 'Confirmed match' : 'Discrepancy for review'}</strong>
-                <p>{view === 'matched' ? 'A bank payment is allocated to an invoice.' : 'Compare the invoice balance with the recorded payment before resolving the case.'}</p>
+          <div className="editorial-hero-note"><span>Invoice register</span><span aria-hidden="true" /><span>Bank statement</span></div>
+        </section>
+
+        <section className="editorial-intro" aria-labelledby="editorial-intro-heading">
+          <p className="editorial-kicker">The reconciliation workflow</p>
+          <h2 id="editorial-intro-heading">Every payment has a paper trail.</h2>
+          <p>FinVerity connects the records and shows where they agree, where they don’t, and what needs a human decision.</p>
+        </section>
+
+        <section id="landing-workflow" className="editorial-workflow" tabIndex={-1} aria-label="Explore the workflow">
+          <div className="editorial-workflow-inner">
+            <div className="editorial-step-nav" aria-label="Choose a workflow step">
+              {workflow.map(({ label }, index) => (
+                <button key={label} type="button" aria-pressed={index === active} aria-controls="editorial-step" onClick={() => setActive(index)}>
+                  <span>{label}</span><ArrowDownRight size={17} aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+            <div className="editorial-step" id="editorial-step" aria-live="polite">
+              <div>
+                <h2>{step.title}</h2>
+                <p>{step.description}</p>
+                <a className="editorial-text-button" href={step.href}>{step.action} <ArrowRight size={17} aria-hidden="true" /></a>
               </div>
-              <div className="welcome-switch">
-                <button type="button" className="dashboard-button" aria-pressed={view === 'matched'} onClick={() => setView('matched')}>Matched</button>
-                <button type="button" className="dashboard-button" aria-pressed={view === 'review'} onClick={() => setView('review')}>Needs review</button>
-              </div>
+              <article className="editorial-proof" aria-label="Illustrative reconciliation record">
+                <div className="editorial-proof-sources"><FileText size={17} aria-hidden="true" /><span /><Landmark size={18} aria-hidden="true" /></div>
+                <p className="editorial-kicker">Illustrative record</p>
+                <h3>{active === 0 && <Check size={20} aria-hidden="true" />}{step.example}</h3>
+                <dl>{step.entries.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+              </article>
             </div>
           </div>
         </section>
-        <section id="welcome-workflow" className="welcome-workflow" aria-labelledby="workflow-title">
-          <h2 id="workflow-title">From documents to decisions</h2>
-          <div>
-            <article><FileText size={22} /><h3>Bring the source files</h3><p>Add the invoice register and a bank statement for the same period.</p></article>
-            <article><GitMerge size={22} /><h3>Review the differences</h3><p>Compare confirmed allocations, short payments and the underlying evidence.</p></article>
-            <article><MessageSquareText size={22} /><h3>Prepare the follow-up</h3><p>Generate a draft from the record, then review and edit it before sharing.</p></article>
-          </div>
-          <a className="dashboard-button primary-button" href="#overview">Open FinVerity <ArrowRight size={16} /></a>
+
+        <section className="editorial-closing" aria-labelledby="editorial-closing-heading">
+          <h2 id="editorial-closing-heading">Start with the records you already have.</h2>
+          <a className="editorial-button" href="#bank">Start reconciliation <ArrowRight size={17} aria-hidden="true" /></a>
         </section>
       </main>
+      <footer className="editorial-footer">
+        <a className="editorial-brand" href="#welcome"><ShieldCheck size={21} strokeWidth={1.6} aria-hidden="true" /> FinVerity</a>
+        <a className="editorial-text-button" href="#overview">Open workspace <ArrowRight size={16} aria-hidden="true" /></a>
+      </footer>
     </div>
   );
 }

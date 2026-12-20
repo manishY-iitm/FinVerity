@@ -153,33 +153,6 @@
 .activity-list { margin: 8px 0; }
 .activity-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 7px; padding: 8px 0; border-bottom: 1px solid var(--border-subtle); text-transform: capitalize; font-size: 13px; }
 
-.welcome-page { margin: auto; max-width: 1600px; }
-.welcome-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 20px clamp(15px,5vw,70px); border-bottom: 1px solid var(--border); }
-.welcome-main { padding: 0 clamp(15px,5vw,70px) 48px; }
-.welcome-hero { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: clamp(20px,5vw,80px); min-height: 620px; padding: 25px 0 35px; }
-.welcome-copy h1 { font-family: Georgia, ui-serif, serif; font-size: clamp(43px, 5.4vw, 94px); line-height: .99; letter-spacing: -.065em; margin: 16px 0 20px; }
-.welcome-copy h1 em { color: var(--accent-dark); font-weight: 400; }
-.welcome-copy > p:not(.page-eyebrow) { max-width: 46ch; color: var(--muted); line-height: 1.6; margin-bottom: 19px; }
-.welcome-illustration { position: relative; isolation: isolate; display: grid; place-items: center; min-height: 440px; padding: 17px; color: #f4eee9; background-color: #151411; border: 1px solid #544139; border-radius: 12px; overflow: hidden; background-image: repeating-linear-gradient(0deg,#ad765013 0 1px, transparent 1px 25px), repeating-linear-gradient(90deg,#ad765013 0 1px, transparent 1px 25px); }
-.ledger-light { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; }
-.welcome-diagram { width: min(100%, 345px); }
-.welcome-diagram .page-eyebrow { color: #ffac88; margin-bottom: 8px; }
-.welcome-diagram :is(.welcome-sources span, .welcome-result) { padding: 11px; border: 1px solid #675149; border-radius: 7px; background-color: #1b1816; }
-.welcome-sources { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
-.welcome-sources span { display: flex; align-items: center; gap: 6px; font-size: 13px; }
-.welcome-sources svg { flex-shrink: 0; }
-.welcome-join { display: flex; justify-content: center; padding: 11px; color: #ff9d71; }
-.welcome-result p { color: #d4c8bf; font-size: 13px; margin-top: 5px; }
-.welcome-switch { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 9px; }
-.welcome-switch button { color: #f5ece4; background: #221d19; border-color: #675149; }
-.welcome-switch button[aria-pressed="true"] { color: #ffb994; border-color: #ab704c; }
-.welcome-workflow { padding: 25px 0; border-top: 1px solid var(--border); }
-.welcome-workflow h2 { font-family: Georgia, ui-serif, serif; font-size: clamp(29px,4vw,49px); letter-spacing: -.045em; }
-.welcome-workflow > div { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin: 16px 0; gap: 14px; }
-.welcome-workflow article { border-top: 1px solid var(--border); padding-top: 14px; }
-.welcome-workflow article svg { color: var(--accent-dark); }
-.welcome-workflow article h3 { margin: 7px 0; font-size: 16px; font-weight: 650; }
-.welcome-workflow article p { color: var(--muted); font-size: 13px; max-width: 38ch; }
 @media (max-width: 1040px) {
   .run-insights { grid-template-columns: minmax(0,1fr); }
 }
@@ -187,12 +160,8 @@
   .header-period, .header-new, .header-search span, .header-activity { display: none; }
   .header-search { min-height: 36px; padding-inline: 8px; }
   .header-actions { gap: 5px; }
-  .welcome-hero { min-height: 0; grid-template-columns: 1fr; }
-  .welcome-illustration { min-height: 315px; }
 }
 @media (max-width: 480px) {
-  .welcome-workflow > div { grid-template-columns: 1fr; }
-  .welcome-sources span { padding-inline: 7px; }
 }
 
 
@@ -247,7 +216,6 @@
 .priority-list a:hover { color: var(--accent-dark); }
 .priority-list small { display: block; color: var(--muted); }
 .priority-list strong { font-weight: 620; font-variant-numeric: tabular-nums; }
-.welcome-illustration::before { content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none; background: radial-gradient(circle, #ddb9990e 0.55px, transparent 0.7px) 0 0 / 6px 5px; }
 
 .mobile-run-period { display: none; }
 ::selection { color: var(--on-accent); background-color: var(--fill-accent); }

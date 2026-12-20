@@ -8,3 +8,7 @@
 ## Verification
 
 Lint, TypeScript, five unit tests and the production build passed. Edge browser tests used a separate local database and verified the demo, combined JSON upload, workspace search, invoice sorting and selection, settlement decisions, editable drafts, audited CSV export and offline behavior. Responsive checks covered 320, 390, 820, 1100 and 1440 pixels. The dark overview, invoice dialog, investigation, follow-ups, light settings, introduction and mobile investigation passed the automated accessibility scans used for this release.
+
+## Editorial homepage
+
+The public entry now opens the editorial landing at the site root and keeps the workspace at `#overview`. The page uses original WebP artwork and interactive, labelled workflow examples without fetching financial data before visiting the workspace. Browser checks verified its main links, reduced-motion layout, responsive widths from 320 to 1440 pixels, and automated accessibility.
