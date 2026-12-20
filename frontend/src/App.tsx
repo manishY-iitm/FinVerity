@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Lenis from 'lenis';
 import 'lenis/dist/lenis.css';
 import { AlertCircle, ArrowRight, CheckCircle2, Download, FlaskConical, LoaderCircle, Plus, X } from 'lucide-react';
@@ -55,7 +55,7 @@ export default function App() {
   const [theme, setTheme] = useState(readTheme);
   const [period, setPeriod] = useState<RunPeriod>('all');
   const [searchOpen, setSearchOpen] = useState(false);
-  useEffect(() => { applyTheme(theme); }, [theme]);
+  useLayoutEffect(() => { applyTheme(theme); }, [theme]);
   const frame = useRef<HTMLDivElement>(null);
 
   const openedLatest = useRef(false);

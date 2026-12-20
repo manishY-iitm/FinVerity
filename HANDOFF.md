@@ -65,4 +65,6 @@
 
 - [x] Redesigned the landing page with a kinetic FinVerity wordmark, ember particles and a reversible sample invoice. Verified motion controls, keyboard interaction, workspace links, lint, tests and build.
 
+- [x] Synced landing colors and particles with the workspace theme. Verified light and dark preferences across reloads, keyboard controls, and navigation.
+
 ## BLOCKERS / CONTRACT REQUESTS

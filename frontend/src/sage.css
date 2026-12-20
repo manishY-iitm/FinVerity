@@ -1,3 +1,10 @@
+:root {
+  --slate-panel: #263044;
+  --slate-text: #fffbf6;
+  --peach: #f6c09e;
+  --workspace-wash: radial-gradient(ellipse at 76% 0%, #cf907327, transparent 44%),
+    radial-gradient(ellipse at 20% 85%, #8299c929, transparent 48%);
+}
 :root[data-theme="light"] {
   --page: #f3efe9;
   --surface: #fffdf9;
@@ -32,16 +39,16 @@
   border-top: 1px solid var(--border-subtle);
 }
 .workspace-split .workspace-inline-evidence {
-  --panel: #263044;
+  --panel: var(--slate-panel);
   --surface: #263044;
   --lift: #343f55;
   --border: #58657e;
   --border-subtle: #47526a;
-  --ink: #fffbf6;
+  --ink: var(--slate-text);
   --muted: #d2d8e4;
   --accent: #f3b58e;
-  --accent-dark: #f6c09e;
-  --fill-accent: #f6c09e;
+  --accent-dark: var(--peach);
+  --fill-accent: var(--peach);
   --on-accent: #35241f;
   --attention: #f9cf96;
   color-scheme: dark;
@@ -99,8 +106,7 @@
 .workspace-shell { isolation: isolate; }
 .workspace-backdrop {
   position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
-  background: radial-gradient(ellipse at 76% 0%, #cf907327, transparent 44%),
-    radial-gradient(ellipse at 20% 85%, #8299c929, transparent 48%);
+  background: var(--workspace-wash);
 }
 .workspace-backdrop svg {
   position: absolute; left: -10%; width: 120%; height: 440px; top: -100px;
