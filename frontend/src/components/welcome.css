@@ -114,8 +114,8 @@ html:has(.editorial-landing) { background: #090908; scrollbar-color: #645951 #09
   .editorial-main[data-paused="false"] .editorial-step-nav button {
     transition: background-color 220ms, border-color 220ms, color 220ms;
   }
-  .editorial-main[data-paused="false"] .proof-back > * {
-    animation: payment-reveal 350ms ease-out;
+  .editorial-main[data-paused="false"] .proof-face[aria-hidden="false"] > * {
+    animation: payment-reveal 320ms ease-out 110ms backwards;
   }
 }
 @keyframes payment-reveal {
@@ -125,10 +125,10 @@ html:has(.editorial-landing) { background: #090908; scrollbar-color: #645951 #09
 .proof-flip { perspective: 1000px; justify-self: center; width: min(100%, 318px); }
 .proof-ticket {
   position: relative; display: block; height: 365px; transform-style: preserve-3d;
-  transform: rotateY(-14deg) rotateZ(5deg); transition: transform .72s cubic-bezier(.2,.75,.15,1);
+  transform: rotateY(-14deg) rotateZ(5deg); transition: transform .56s cubic-bezier(.3,.72,.22,1);
 }
 .proof-flip:hover .proof-ticket { transform: rotateY(-4deg) rotateZ(2deg); }
-.proof-flip[aria-pressed="true"] .proof-ticket { transform: rotateY(180deg) rotateZ(-3deg); }
+.proof-flip[data-side="1"] .proof-ticket { transform: rotateY(180deg) rotateZ(-3deg); }
 .proof-face {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
   position: absolute; inset: 0; backface-visibility: hidden; border-radius: 24px;

@@ -47,8 +47,20 @@ export function Welcome() {
   const scene: LedgerScene = active === 0 ? 'all' : active === 1 ? 'review' : 'matched';
   const [paused, setPaused] = useState(false);
   const [pulse, setPulse] = useState(0);
-  const [flipped, setFlipped] = useState(false);
-  const step = workflow[active];
+  const [card, setCard] = useState<{ side: 0 | 1; faces: (number | null)[] }>({
+    side: 0, faces: [null, 0],
+  });
+  const flipped = card.faces[card.side] !== null;
+
+  function showCard(record: number | null) {
+    setCard(previous => {
+      if (previous.faces[previous.side] === record) return previous;
+      const side = previous.side === 0 ? 1 : 0;
+      const faces = [...previous.faces];
+      faces[side] = record;
+      return { side, faces };
+    });
+  }
 
   return (
     <div className="editorial-landing">
@@ -96,7 +108,7 @@ export function Welcome() {
           <div className="editorial-workflow-inner">
             <div className="editorial-step-nav" role="group" aria-label="Choose a workflow step">
               {workflow.map(({ label }, index) => (
-                <button key={label} type="button" aria-pressed={index === active} aria-controls="editorial-step" onClick={() => { setActive(index); setFlipped(index !== 0); }}>
+                <button key={label} type="button" aria-pressed={index === active} aria-controls="editorial-step" onClick={() => { setActive(index); showCard(index === 0 ? null : index); }}>
                   <span>{label}</span><ArrowDownRight size={17} aria-hidden="true" />
                 </button>
               ))}
@@ -113,19 +125,26 @@ export function Welcome() {
                   </div>
                 ))}
               </div>
-              <button className="proof-flip" type="button" aria-pressed={flipped} onClick={() => setFlipped(!flipped)}>
+              <button className="proof-flip" type="button" aria-pressed={flipped} data-side={card.side} onClick={() => showCard(flipped ? null : active)}>
                 <span className="proof-ticket">
-                  <span className="proof-face" aria-hidden={flipped}>
-                    <FileText size={32} /><small>Illustrative invoice</small>
-                    <strong>₹28,000</strong><span>INV-1042</span>
-                  </span>
-                  <span className="proof-face proof-back" aria-hidden={!flipped} key={step.label}>
-                    <Landmark size={28} /><small>Illustrative record</small>
-                    <b>{active === 0 && <Check size={17} />}{step.example}</b>
-                    {step.entries.map(([label, value]) => (
-                      <span className="proof-line" key={label}><span>{label}</span><span>{value}</span></span>
-                    ))}
-                  </span>
+                  {card.faces.map((record, side) => (
+                    <span key={side} className={side === 0 ? 'proof-face' : 'proof-face proof-back'} aria-hidden={side !== card.side}>
+                      {record === null ? (
+                        <>
+                          <FileText size={32} /><small>Illustrative invoice</small>
+                          <strong>₹28,000</strong><span>INV-1042</span>
+                        </>
+                      ) : (
+                        <>
+                          <Landmark size={28} /><small>Illustrative record</small>
+                          <b>{record === 0 && <Check size={17} />}{workflow[record].example}</b>
+                          {workflow[record].entries.map(([label, value]) => (
+                            <span className="proof-line" key={label}><span>{label}</span><span>{value}</span></span>
+                          ))}
+                        </>
+                      )}
+                    </span>
+                  ))}
                 </span>
                 <span className="proof-hint"><RotateCw size={15} /> {flipped ? 'Show invoice' : active === 2 ? 'Show draft' : 'Show payment'}</span>
               </button>

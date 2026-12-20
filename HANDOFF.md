@@ -75,4 +75,6 @@
 
 - [x] Added soft workflow tab transitions and preserved the invoice flip across steps. Verified keyboard, rapid switching, and reduced motion.
 
+- [x] Synced the draft step with the other workflow flips and checked invoice-to-draft switching in Edge.
+
 ## BLOCKERS / CONTRACT REQUESTS
