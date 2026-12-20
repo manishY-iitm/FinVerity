@@ -1,0 +1,226 @@
+import { useEffect, useRef } from 'react';
+
+export type LedgerScene = 'all' | 'matched' | 'review';
+
+interface Particle {
+  orbit: number;
+  angle: number;
+  shift: number;
+  depth: number;
+  wave: number;
+  side: number;
+}
+
+const origins: Record<LedgerScene, number> = { all: 0, matched: 1, review: 2 };
+const colors = [
+  ['#d68a69', '#ffd7ba', '#ffb282', '#ffd1ae'],
+  ['#e2956d', '#fff2dd', '#fbb883', '#ffe4c7'],
+  ['#ea7850', '#ffd4bd', '#ff8e59', '#fff0d6'],
+];
+const tau = Math.PI * 2;
+
+function populate(count: number): Particle[] {
+  let seed = 12973;
+  const next = () => {
+    seed = (1664525 * seed + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  return Array.from({ length: count }, () => ({
+    orbit: Math.pow(next(), 0.66),
+    angle: next() * tau,
+    shift: next() - 0.5,
+    depth: next(),
+    wave: next() * tau,
+    side: next() > 0.5 ? 1 : -1,
+  }));
+}
+
+export function LedgerParticleField({ scene, paused }: { scene: LedgerScene; paused: boolean }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const setScene = useRef<(selected: LedgerScene, stopped: boolean) => void>(() => {});
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext('2d');
+    const hero = canvas?.parentElement;
+    if (!canvas || !context || !hero) return;
+
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    let width = 1;
+    let height = 1;
+    let points = populate(3600);
+    let frame = 0;
+    let last = 0;
+    let time = 0;
+    let stage = 0;
+    let target = 0;
+    let locked = false;
+    let visible = false;
+    let scroll = 0;
+    let impulse = -1;
+    const pointer = { x: 0.72, y: 0.48, pressure: 0, targetX: 0.72, targetY: 0.48, targetPressure: 0 };
+
+    function draw() {
+      if (!context) return;
+      context.clearRect(0, 0, width, height);
+      const mobile = width < 700;
+      const centerX = width * (mobile ? 0.62 : 0.71);
+      const centerY = height * (mobile ? 0.56 : 0.48) + scroll * height * 0.11;
+      const scale = Math.min(width * (mobile ? 0.74 : 0.45), height * 0.69);
+      const palette = colors[Math.round(stage)];
+      const first = Math.min(1, stage);
+      const second = Math.max(0, stage - 1);
+      const radius = Math.min(width, height) * 0.28;
+      const px = pointer.x * width;
+      const py = pointer.y * height;
+
+      for (let band = 0; band < 4; band += 1) {
+        context.fillStyle = palette[band];
+        context.globalAlpha = [0.31, 0.48, 0.65, 0.88][band];
+        for (let i = band; i < points.length; i += 4) {
+          const point = points[i];
+          const { orbit, shift, depth, wave, side } = point;
+          const angle = point.angle + time * (0.13 + (1 - orbit) * 0.15);
+          const radiusAll = orbit * (depth > 0.89 ? 0.35 : 1);
+          const spiral = radiusAll * 7.1 + (side > 0 ? Math.PI : 0) + shift * (0.66 + orbit);
+          const turn = (depth < 0.73 ? spiral : angle + orbit * 3.4) + time * 0.23;
+          const drift = Math.sin(time * 0.82 + wave) * 0.026;
+          const xAll = Math.cos(turn) * radiusAll * (1.35 + depth * 0.11);
+          const yAll = Math.sin(turn) * radiusAll * 0.58 + xAll * -0.22 + shift * 0.17;
+          const xMatched = Math.cos(angle + depth) * orbit * 0.97 + side * orbit * 0.26;
+          const yMatched = Math.sin(angle) * orbit * 0.31 + side * (0.10 + orbit * 0.10) - xMatched * 0.24;
+          const xReview = Math.cos(turn) * orbit * (side > 0 ? 0.47 : 0.65) + (side > 0 ? 0.64 : -0.22);
+          const yReview = Math.sin(turn) * orbit * (side > 0 ? 0.34 : 0.47) + (side > 0 ? -0.30 : 0.14);
+          let x = centerX + (xAll + (xMatched - xAll) * first + (xReview - xMatched) * second + drift) * scale;
+          let y = centerY + (yAll + (yMatched - yAll) * first + (yReview - yMatched) * second - drift * 0.67) * scale;
+
+          if (pointer.pressure > 0.01 || impulse >= 0) {
+            const dx = x - px;
+            const dy = y - py;
+            const distance = Math.hypot(dx, dy);
+            if (distance < radius && distance > 1) {
+              const force = Math.pow(1 - distance / radius, 2);
+              const pulse = impulse < 0 ? 0 : Math.max(0, 1 - Math.abs(distance / radius - impulse * 1.35) * 5) * (1 - impulse);
+              const push = (force * pointer.pressure * 24 + pulse * 35);
+              x += dx / distance * push;
+              y += dy / distance * push;
+            }
+          }
+          const size = (0.59 + depth * 0.75 + band * 0.13) * (mobile ? 0.91 : 1);
+          context.fillRect(x, y, size, size);
+        }
+      }
+      context.globalAlpha = 1;
+    }
+
+    function loop(timestamp: number) {
+      frame = 0;
+      if (!last || timestamp - last >= 28) {
+        const delta = last ? Math.min((timestamp - last) / 1000, 0.055) : 0.028;
+        last = timestamp;
+        time += delta;
+        stage += (target - stage) * Math.min(1, delta * 5.5);
+        pointer.x += (pointer.targetX - pointer.x) * Math.min(1, delta * 8);
+        pointer.y += (pointer.targetY - pointer.y) * Math.min(1, delta * 8);
+        pointer.pressure += (pointer.targetPressure - pointer.pressure) * Math.min(1, delta * 6);
+        if (impulse >= 0) {
+          impulse += delta * 1.1;
+          if (impulse > 1) impulse = -1;
+        }
+        draw();
+      }
+      if (visible && !locked && !reduced.matches && !document.hidden) frame = requestAnimationFrame(loop);
+    }
+
+    function sync(redraw = false) {
+      if (visible && !locked && !reduced.matches && !document.hidden) {
+        if (!frame) {
+          last = 0;
+          frame = requestAnimationFrame(loop);
+        }
+      } else {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        if (redraw) {
+          stage = target;
+          pointer.pressure = 0;
+          impulse = -1;
+          draw();
+        }
+      }
+    }
+
+    function resize() {
+      if (!canvas || !context || !hero) return;
+      width = hero.clientWidth;
+      height = hero.clientHeight;
+      const resolution = Math.min(devicePixelRatio || 1, 1.5);
+      canvas.width = Math.max(1, Math.round(width * resolution));
+      canvas.height = Math.max(1, Math.round(height * resolution));
+      context.setTransform(resolution, 0, 0, resolution, 0, 0);
+      const count = width < 700 ? 1900 : Math.min(5100, Math.round(width * 3.4));
+      if (count !== points.length) points = populate(count);
+      draw();
+    }
+
+    function onPointer(event: PointerEvent) {
+      if (locked || reduced.matches || !hero) return;
+      const rect = hero.getBoundingClientRect();
+      pointer.targetX = (event.clientX - rect.left) / width;
+      pointer.targetY = (event.clientY - rect.top) / height;
+      pointer.targetPressure = 1;
+    }
+
+    function onPress(event: PointerEvent) {
+      if (locked || reduced.matches || (event.target instanceof Element && event.target.closest('button, a'))) return;
+      onPointer(event);
+      pointer.x = pointer.targetX;
+      pointer.y = pointer.targetY;
+      impulse = 0;
+      if (event.pointerType === 'touch') pointer.targetPressure = 0;
+    }
+
+    function onLeave() { pointer.targetPressure = 0; }
+    function onScroll() {
+      if (locked || reduced.matches || !visible || !hero) return;
+      scroll = Math.min(1, Math.max(0, -hero.getBoundingClientRect().top / height));
+    }
+    const visibility = new IntersectionObserver(([entry]) => { visible = Boolean(entry?.isIntersecting); sync(); });
+    const dimensions = new ResizeObserver(resize);
+    const preferenceChanged = () => sync(true);
+    const visibilityChanged = () => sync();
+
+    setScene.current = (selected, stopped) => {
+      target = origins[selected];
+      locked = stopped;
+      sync(true);
+    };
+    resize();
+    visibility.observe(hero);
+    dimensions.observe(hero);
+    hero.addEventListener('pointermove', onPointer, { passive: true });
+    hero.addEventListener('pointerdown', onPress, { passive: true });
+    hero.addEventListener('pointerleave', onLeave);
+    hero.addEventListener('pointercancel', onLeave);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    document.addEventListener('visibilitychange', visibilityChanged);
+    reduced.addEventListener('change', preferenceChanged);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      visibility.disconnect();
+      dimensions.disconnect();
+      hero.removeEventListener('pointermove', onPointer);
+      hero.removeEventListener('pointerdown', onPress);
+      hero.removeEventListener('pointerleave', onLeave);
+      hero.removeEventListener('pointercancel', onLeave);
+      window.removeEventListener('scroll', onScroll);
+      document.removeEventListener('visibilitychange', visibilityChanged);
+      reduced.removeEventListener('change', preferenceChanged);
+    };
+  }, []);
+
+  useEffect(() => { setScene.current(scene, paused); }, [scene, paused]);
+
+  return <canvas className="ledger-particle-field" ref={canvasRef} aria-hidden="true" />;
+}

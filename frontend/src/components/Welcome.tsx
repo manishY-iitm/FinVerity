@@ -1,7 +1,14 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowDownRight, ArrowRight, Check, FileText, Landmark, ShieldCheck } from 'lucide-react';
+import { ArrowDown, ArrowDownRight, ArrowRight, Check, FileText, Landmark, Pause, Play, ShieldCheck } from 'lucide-react';
+import { LedgerParticleField, type LedgerScene } from './LedgerParticleField';
 import ledgerFold from '../assets/ledger-fold.webp';
 import './welcome.css';
+
+const scenes: { key: LedgerScene; label: string; description: string }[] = [
+  { key: 'all', label: 'All records', description: 'Start with invoices and bank credits in one run.' },
+  { key: 'matched', label: 'Confirmed matches', description: 'See which payments have been allocated to an invoice.' },
+  { key: 'review', label: 'Needs review', description: 'Bring short payments and unresolved credits into focus.' },
+];
 
 const workflow = [
   {
@@ -41,6 +48,8 @@ function scrollToWorkflow() {
 
 export function Welcome() {
   const [active, setActive] = useState(0);
+  const [scene, setScene] = useState<LedgerScene>('all');
+  const [paused, setPaused] = useState(false);
   const step = workflow[active];
 
   return (
@@ -55,6 +64,7 @@ export function Welcome() {
 
       <main className="editorial-main">
         <section className="editorial-hero" aria-labelledby="page-title">
+          <LedgerParticleField scene={scene} paused={paused} />
           <div className="editorial-hero-inner">
             <div className="editorial-hero-copy">
               <p className="editorial-kicker">Invoice &amp; payment reconciliation</p>
@@ -65,17 +75,34 @@ export function Welcome() {
                 <button className="editorial-text-button" type="button" onClick={scrollToWorkflow}>See how it works <ArrowDown size={16} aria-hidden="true" /></button>
               </div>
             </div>
-            <figure className="editorial-art">
-              <img src={ledgerFold} alt="Interwoven ivory and rust-orange ledger sheets folded into a continuous ribbon" width="1200" height="1200" fetchPriority="high" />
-            </figure>
           </div>
-          <div className="editorial-hero-note"><span>Invoice register</span><span aria-hidden="true" /><span>Bank statement</span></div>
+          <div className="editorial-hero-note">
+            <div className="editorial-scenes">
+              <div role="group" aria-label="Explore reconciliation records">
+                {scenes.map(({ key, label }) => (
+                  <button key={key} className="editorial-scene-button" type="button" onClick={() => setScene(key)} aria-pressed={scene === key}>
+                    <span className="editorial-scene-dot" aria-hidden="true" />{label}
+                  </button>
+                ))}
+              </div>
+              <p role="status">{scenes.find(({ key }) => scene === key)?.description}</p>
+            </div>
+            <button type="button" className="editorial-motion-toggle" onClick={() => setPaused(!paused)}>
+              {paused ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}
+              {paused ? 'Play motion' : 'Pause motion'}
+            </button>
+          </div>
         </section>
 
         <section className="editorial-intro" aria-labelledby="editorial-intro-heading">
-          <p className="editorial-kicker">The reconciliation workflow</p>
-          <h2 id="editorial-intro-heading">Every payment has a paper trail.</h2>
-          <p>FinVerity connects the records and shows where they agree, where they don’t, and what needs a human decision.</p>
+          <div>
+            <p className="editorial-kicker">The reconciliation workflow</p>
+            <h2 id="editorial-intro-heading">Every payment has a paper trail.</h2>
+            <p>FinVerity connects the records and shows where they agree, where they don’t, and what needs a human decision.</p>
+          </div>
+          <figure className="editorial-art">
+            <img src={ledgerFold} alt="Interwoven ivory and rust-orange ledger sheets folded into a ribbon" width="1200" height="1200" loading="lazy" decoding="async" />
+          </figure>
         </section>
 
         <section id="landing-workflow" className="editorial-workflow" tabIndex={-1} aria-label="Explore the workflow">
@@ -87,7 +114,7 @@ export function Welcome() {
                 </button>
               ))}
             </div>
-            <div className="editorial-step" id="editorial-step" aria-live="polite">
+            <div className="editorial-step" id="editorial-step" aria-live="polite" key={active}>
               <div>
                 <h2>{step.title}</h2>
                 <p>{step.description}</p>

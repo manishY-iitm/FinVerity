@@ -7,7 +7,7 @@ Dark is the default. Light is selectable under Settings. Appearance is the only 
 - Use the primary button for the main action. Record links, disclosure controls, and statuses use text labels alongside icons or color.
 - Financial displays use confirmed ledger balances. Historical summaries, synthetic demos and uploaded runs retain visible source labels.
 - The public landing uses a warm paper palette, oversized serif type, and a ruled ledger grid. The [Money in Check case study](https://cloudstudio.es/work/moneyincheck) informed the editorial rhythm. The application keeps its own finance workspace styling.
-- Landing art uses a single entry transition and respects reduced-motion preferences. Match, investigation and follow-up examples are labelled as illustrations.
+- The charcoal hero uses a native canvas field inspired by [Neyvro](https://neyvro.ai/). Cursor and touch input perturb the particles, and the record controls change their formation. Motion can be paused, stops offscreen, and draws still scenes when reduced motion is enabled. The paper artwork and illustrative records appear below the hero.
 
 ## Landing artwork
 
