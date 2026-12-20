@@ -81,4 +81,6 @@
 
 - [x] Styled the workspace scrollbar and simplified the header connection indicator. Verified light and dark themes and connection retry.
 
+- [x] Refined the workspace run selector, record selection, invoice filters, and empty states. Direct links to data pages now open the latest saved run. Verified responsive views and the workspace search label.
+
 ## BLOCKERS / CONTRACT REQUESTS

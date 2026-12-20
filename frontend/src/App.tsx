@@ -62,7 +62,8 @@ export default function App() {
 
   const openedLatest = useRef(false);
   useEffect(() => {
-    if (openedLatest.current || page !== 'overview' || batch || operation || !runs.length || uploadOpen) return;
+    const usesRun = page !== 'welcome' && page !== 'bank' && page !== 'settings';
+    if (openedLatest.current || !usesRun || batch || operation || !runs.length || uploadOpen) return;
     openedLatest.current = true;
     void workspace.selectRun(runs[0].run_id);
   }, [page, batch, operation, runs, workspace, uploadOpen]);
@@ -216,7 +217,16 @@ export default function App() {
     amountByStatus[row.status] = (amountByStatus[row.status] ?? 0) + (row.amount_expected > 0 ? row.amount_expected : row.amount_received);
   }
   const msmeCount = batch?.results.filter(({ days_overdue }) => isMsmeOverdue(days_overdue)).length ?? 0;
-  const empty = <EmptyPanel title="No active reconciliation run" action={<a className="text-action" href="#overview">Go to overview <ArrowRight size={15} /></a>}>Load a demo, upload files, or select a saved run to see records here.</EmptyPanel>;
+  const empty = workspace.historyLoading
+    ? <LoadingPanel>Loading saved runs…</LoadingPanel>
+    : !operation && (
+      <EmptyPanel
+        title={runs.length ? 'Choose a reconciliation run' : 'Start a reconciliation run'}
+        action={runs.length ? undefined : <a className="dashboard-button primary-button" href="#bank">Upload files <ArrowRight size={15} /></a>}
+      >
+        {runs.length ? 'Select a saved run above to see its records.' : 'Upload an invoice register and bank statement to see records here.'}
+      </EmptyPanel>
+    );
 
   const searchResults: SearchResult[] = Object.entries(pages)
     .filter(([key]) => key !== 'welcome')
@@ -265,10 +275,10 @@ export default function App() {
               </label>
             )}
 
-            {(batch || runs.length > 0) && (
+            {page !== 'settings' && (batch || runs.length > 0) && (
               <div className="run-context">
                 <div className="run-context-label">
-                  <span>Active run</span>
+                  {batch && <span className="run-context-caption">Active run</span>}
                   <strong>{batch?.label ?? 'Choose a saved run'}</strong>
                   {batch && <span className="source-badge" data-source={batch.source}>{batch.source === 'demo' ? 'Demo data' : 'Uploaded files'}</span>}
                   {currentRun && <time dateTime={currentRun.as_of_date}>{formatDate(currentRun.as_of_date)}</time>}
