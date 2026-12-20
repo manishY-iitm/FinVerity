@@ -23,6 +23,7 @@ from .db import (
     ReconciliationResultORM,
     ReconciliationRunORM,
     ResultInvoiceORM,
+    RecurringPeriodORM,
 )
 from .app.reconciliation.allocation import AT_RISK
 from .app.reconciliation.ledger import index_records, paise, reconcile_ledger
@@ -32,6 +33,7 @@ from .fuzzy import normalize_name
 from .llm_service import generate_followup
 from .matcher import AUTO_MATCHED, reconcile
 from .models import BankCredit, FollowupRequest, Invoice, ReconcileResult, Status
+from . import security
 from .security import VerifiedUpload, store_document_blob
 from .validators import (
     detect_credit_flags,
@@ -86,7 +88,12 @@ def persist_reconciliation_run(
     invoice_doc: tuple[VerifiedUpload, ParsedDocumentResult] | None = None,
     bank_doc: tuple[VerifiedUpload, ParsedDocumentResult] | None = None,
     actor: str = "system:reconciler",
+    opening: dict[str, int] | None = None,
+    parent_id: str | None = None,
+    skipped_transactions: list[str] | None = None,
+    correction_of: str | None = None,
 ) -> ReconciliationRunORM:
+    actor = session.info.get("actor", actor)
     invoice_index, bank_index = index_records(invoices, credits)
     total_invoiced = sum((inv.taxable_amount + inv.gst_amount for inv in invoices), Decimal(0))
     total_received = sum((txn.amount for txn in credits), Decimal(0))
@@ -113,6 +120,10 @@ def persist_reconciliation_run(
     session.add(run)
     session.flush()
 
+    if parent_id is not None:
+        session.add(RecurringPeriodORM(run_id=run.id, parent_id=parent_id))
+        session.flush()
+
     inv_doc_id = None
     bank_doc_id = None
 
@@ -120,7 +131,8 @@ def persist_reconciliation_run(
         if bundle is None:
             continue
         verified, parsed = bundle
-        storage_key = store_document_blob(verified)
+        root = session.info.get("storage_root", security.STORAGE_ROOT)
+        storage_key = f"{run.id}/{store_document_blob(verified, root / run.id)}"
         doc_row = DocumentORM(
             run_id=run.id,
             doc_type=doc_type,
@@ -161,7 +173,7 @@ def persist_reconciliation_run(
         invoice_flags_by_id[inv.invoice_id] = flags
         orm_inv = InvoiceORM(
             run_id=run.id,
-            document_id=inv_doc_id,
+            document_id=None if inv.invoice_id in (opening or {}) else inv_doc_id,
             invoice_id=inv.invoice_id,
             buyer_name=inv.buyer_name,
             buyer_name_norm=normalize_name(inv.buyer_name),
@@ -197,16 +209,20 @@ def persist_reconciliation_run(
         )
 
     ledger = reconcile_ledger(invoices, credits, as_of=as_of_date,
-                              documents={"invoice": inv_doc_id, "bank_transaction": bank_doc_id})
+                              documents={"invoice": inv_doc_id, "bank_transaction": bank_doc_id,
+                                         **{("invoice", iid): None for iid in (opening or {})}}, opening=opening)
     # Keep exact decimal source data beside the integer ledger for review replay.
     records = {
-        "invoices": [{**inv.model_dump(mode="json"), "document_id": inv_doc_id,
+        "invoices": [{**inv.model_dump(mode="json"), "document_id": None if inv.invoice_id in (opening or {}) else inv_doc_id,
                       "flags": invoice_flags_by_id[inv.invoice_id]} for inv in invoices],
         "bank_transactions": [{**txn.model_dump(mode="json"), "document_id": bank_doc_id,
                                "flags": credit_flags_by_id[txn.txn_id]} for txn in credits],
     }
     session.add(ReconciliationLedgerORM(run_id=run.id, revision=ledger.revision,
-                                        result_json={"result": ledger.model_dump(mode="json"), "records": records}))
+                                        result_json={"result": ledger.model_dump(mode="json"), "records": records,
+                                                     "opening_paise": opening or {}, "parent_id": parent_id,
+                                                     "skipped_transactions": skipped_transactions or [],
+                                                     "correction_of": correction_of}))
     confirmed = {}
     for payment in ledger.allocations:
         confirmed.setdefault(payment.txn_id, {})[payment.invoice_id] = payment.amount_paise
@@ -294,6 +310,9 @@ def persist_reconciliation_run(
             note=f"Completed deterministic reconciliation across {len(invoices)} invoices and {len(credits)} credits.",
         )
     )
+    if correction_of:
+        session.add(AuditEventORM(run_id=run.id, actor=actor, action="CORRECTED_RERUN",
+                                  after_state={"source_run_id": correction_of}))
     session.commit()
     session.refresh(run)
     logger.info(json.dumps({"event": "reconciliation.completed", "run_id": run.id,
@@ -384,6 +403,7 @@ def apply_human_review(
     actor: str = "reviewer:local",
     new_invoice_ids: list[str] | None = None,
 ) -> ReconciliationResultORM:
+    actor = session.info.get("actor", actor)
     row = session.get(ReconciliationResultORM, result_db_id)
     if row is None:
         raise LookupError("Reconciliation result not found.")
@@ -435,6 +455,7 @@ def create_persisted_followup(
     language: Literal["en", "hinglish"],
     actor: str = "reviewer:local",
 ) -> FollowUpDraftORM:
+    actor = session.info.get("actor", actor)
     row = session.get(ReconciliationResultORM, result_db_id)
     if row is None:
         raise LookupError("Reconciliation result not found.")
@@ -481,6 +502,7 @@ def create_persisted_followup(
 
 
 def export_run_csv(session: Session, run_id: str, actor: str = "reviewer:local") -> tuple[str, str]:
+    actor = session.info.get("actor", actor)
     run = session.get(ReconciliationRunORM, run_id)
     if run is None:
         raise LookupError("Reconciliation run not found.")
@@ -583,7 +605,7 @@ def export_ledger_csv(session: Session, run_id: str, ledger: ReconciliationResul
     for item in ledger.discrepancies:
         writer.writerow(["DISCREPANCY", _escape_csv(item.record_id), "", "", "", "", item.amount_paise,
                          item.code, _escape_csv("; ".join(ref.record_id for ref in item.evidence))])
-    session.add(AuditEventORM(run_id=run_id, actor="reviewer:local", action="EXPORTED",
+    session.add(AuditEventORM(run_id=run_id, actor=session.info.get("actor", "reviewer:local"), action="EXPORTED",
                               after_state={"view": "ledger", "revision": ledger.revision}))
     session.commit()
     return stream.getvalue()

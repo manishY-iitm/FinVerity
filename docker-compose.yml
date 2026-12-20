@@ -1,19 +1,50 @@
 services:
+  backend:
+    build:
+      context: .
+      target: backend
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////var/lib/finverity/data/reconova.db}
+      RECONOVA_STORAGE_DIR: /var/lib/finverity/documents
+      FINVERITY_WORKSPACE_ROOT: /var/lib/finverity/data/workspaces
+      FINVERITY_ACCESS_JSON: "${FINVERITY_ACCESS_JSON:-}"
+      FINVERITY_DUAL_APPROVAL_PAISE: ${FINVERITY_DUAL_APPROVAL_PAISE:-0}
+    volumes:
+      - finverity_data:/var/lib/finverity
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  frontend:
+    build:
+      context: .
+      target: frontend
+    ports:
+      - "127.0.0.1:5173:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
   postgres:
+    profiles: ["postgres"]
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-reconova}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-reconova_dev_change_me}
       POSTGRES_DB: ${POSTGRES_DB:-reconova}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U reconova -d reconova"]
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
-      timeout: 5s
-      retries: 10
-
+      timeout: 4s
+      retries: 12
 volumes:
+  finverity_data:
   pgdata:

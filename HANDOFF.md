@@ -21,6 +21,20 @@
 - [x] For the frontend contributor, [API and schema notes](backend/app/api/LEDGER.md) and [captured synthetic API responses](shared/demo_data/ledger_api_example.json) cover records, allocations, evidence, and review. Use the versioned ledger review route to confirm or override real allocations.
 - [x] The reproducible benchmark (`python -m backend.app.reconciliation.benchmark`) used seeds 0–9, 45 groups per batch, and 500 known allocations. This run measured advanced precision/recall 100%/100%, false match rate 0%, discrepancy Jaccard 100%, and median 3.45 ms per batch. The exact-amount baseline measured 33.3%/10%, 66.7%, 12.5%, and 0.21 ms. These measurements use synthetic fixtures only.
 
+
+### Workspace upgrades
+
+- [x] Added source download and source lookup by invoice or bank record. Verified CSV/JSON locations and unique PDF page matches are returned alongside extracted data. Corrections create a new run linked to its source. Admin source removal is audited.
+- [x] Added recurring periods with exact opening balances, repeat-credit filtering, and sealed prior ledgers. Period reporting shows aging, buyer-level partial payment trends, and review history.
+- [x] Added CSV import previews, row errors and reusable workspace mapping presets. Added assignment queues, review previews, and optional two-person approval for high-value overrides.
+- [x] Added optional bearer authentication and isolated data stores for pilot workspaces. See [workspace integration](backend/app/api/WORKSPACE.md).
+- [x] Added local Compose, a root README, and GitHub Actions for tests, PostgreSQL API smoke and a Chromium screenshot. Local verification passed 49 backend tests and 25 subtests. This sandbox blocks local port binding and container execution.
+
+### Offline PDF uploads
+
+- [x] Reconciliation uploads and preflight parse PDF and image documents locally. The upload form accepts document passwords and optional statement date ranges. Unreadable scanned pages produce a local OCR message. The Docker backend installs Tesseract.
+- [x] Verified all six invoices in the reported sample PDF. The user's original bank statement is password-protected, so credit parsing was verified on an encrypted synthetic statement instead.
+
 ## Antigravity (Frontend)
 
 - [x] Built complete FinVerity frontend in `frontend/` (React 18 + Vite 6 + TypeScript + Tailwind CSS v4 + `lucide-react` + `recharts`) using `VITE_API_URL=http://localhost:8000` (see `frontend/.env.example`). Start with `cd frontend && npm run dev` (port 5173).
@@ -70,3 +84,5 @@
 - [x] Restored the original black and orange landing page and applied its palette to the workspace. Dark is the default with a saved light option. Checked all nine routes and the landing page in both settings.
 
 ## BLOCKERS / CONTRACT REQUESTS
+
+- Codex: New source preview and correction, period rollover, import mapping, assignment, report and pilot sign-in screens await frontend ownership approval or contributor wiring. The API is ready to integrate. Source page locations are available for confidently identified PDF text pages. Scanned-page coordinates still require the document intelligence pipeline.

@@ -145,10 +145,18 @@ export async function createDemoRunV2(): Promise<RunDetailResponse> {
   return requestJson<RunDetailResponse>('/api/v2/runs/demo', { method: 'POST' }, 25000);
 }
 
+export interface PdfUploadOptions {
+  bankPdfPassword?: string;
+  invoicePdfPassword?: string;
+  statementFrom?: string;
+  statementTo?: string;
+}
+
 export async function createUploadRunV2(
   invoicesFile: File,
   bankFile: File,
-  label?: string
+  label?: string,
+  options: PdfUploadOptions = {},
 ): Promise<RunDetailResponse> {
   const formData = new FormData();
   formData.append('invoices_file', invoicesFile);
@@ -156,7 +164,11 @@ export async function createUploadRunV2(
   if (label?.trim()) {
     formData.append('label', label.trim());
   }
-  return requestJson<RunDetailResponse>('/api/v2/runs', { method: 'POST', body: formData }, 35000);
+  if (options.bankPdfPassword) formData.append('bank_pdf_password', options.bankPdfPassword);
+  if (options.invoicePdfPassword) formData.append('invoice_pdf_password', options.invoicePdfPassword);
+  if (options.statementFrom) formData.append('statement_from', options.statementFrom);
+  if (options.statementTo) formData.append('statement_to', options.statementTo);
+  return requestJson<RunDetailResponse>('/api/v2/runs', { method: 'POST', body: formData }, 90000);
 }
 
 export async function getRunV2(runId: string): Promise<RunDetailResponse> {

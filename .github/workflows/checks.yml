@@ -1,0 +1,52 @@
+name: FinVerity checks
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: finverity
+          POSTGRES_PASSWORD: ci-finverity
+          POSTGRES_DB: finverity
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U finverity -d finverity"
+          --health-interval 5s --health-timeout 4s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: python -m pip install -r backend/requirements-dev.txt playwright
+      - run: python -m pytest -q backend/tests
+      - run: npm ci && npm run lint && npm test && npm run build
+        working-directory: frontend
+      - run: python -m playwright install --with-deps chromium
+      - name: Browser smoke test
+        env:
+          DATABASE_URL: postgresql+psycopg://finverity:ci-finverity@127.0.0.1:5432/finverity
+          RECONOVA_STORAGE_DIR: /tmp/finverity-ci-docs
+        run: |
+          python -m uvicorn backend.app.main:app --port 8000 > /tmp/finverity-backend.log 2>&1 &
+          npm --prefix frontend run preview -- --port 5173 > /tmp/finverity-frontend.log 2>&1 &
+          trap 'cat /tmp/finverity-backend.log /tmp/finverity-frontend.log' EXIT
+          python scripts/browser_smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: finverity-browser-smoke
+          path: /tmp/finverity-smoke.png

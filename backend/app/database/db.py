@@ -7,6 +7,7 @@ import uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
+from threading import Lock
 
 from sqlalchemy import (
     JSON,
@@ -205,6 +206,12 @@ class AuditEventORM(Base):
 
 def build_engine(database_url: str | None = None):
     url = database_url or get_database_url()
+    if url.startswith("sqlite:///"):
+        from sqlalchemy.engine import make_url
+
+        database = make_url(url).database
+        if database and database != ":memory:" and not database.startswith("file:"):
+            Path(database).parent.mkdir(parents=True, exist_ok=True)
     connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
     eng = create_engine(url, connect_args=connect_args, future=True)
     if url.startswith("sqlite"):
@@ -215,6 +222,9 @@ def build_engine(database_url: str | None = None):
             cursor.close()
     return eng
 
+
+_workspace_lock = Lock()
+_workspace_sessions = {}
 
 _engine = None
 _SessionLocal = None
@@ -228,6 +238,22 @@ def init_db(database_url: str | None = None) -> None:
 
 
 def get_session():
+    from ..api.access import principal, workspace_root
+
+    user = principal.get()
+    if user is not None:
+        directory = workspace_root() / user.workspace
+        directory.mkdir(parents=True, exist_ok=True)
+        with _workspace_lock:
+            if directory not in _workspace_sessions:
+                engine = build_engine(f"sqlite:///{directory / 'workspace.db'}")
+                Base.metadata.create_all(engine)
+                _workspace_sessions[directory] = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+        with _workspace_sessions[directory]() as session:
+            session.info["storage_root"] = directory / "documents"
+            session.info["actor"] = user.actor
+            yield session
+        return
     if _SessionLocal is None:
         init_db()
     assert _SessionLocal is not None
@@ -247,3 +273,18 @@ class ReconciliationLedgerORM(Base):
     run_id: Mapped[str] = mapped_column(ForeignKey("reconciliation_runs.id", ondelete="CASCADE"), primary_key=True)
     revision: Mapped[int] = mapped_column(Integer, nullable=False)
     result_json: Mapped[dict] = mapped_column(JSON, nullable=False)
+
+
+class RecurringPeriodORM(Base):
+    """Link consecutive reconciliation snapshots without overwriting prior history."""
+
+    __tablename__ = "recurring_periods"
+    run_id: Mapped[str] = mapped_column(ForeignKey("reconciliation_runs.id", ondelete="CASCADE"), primary_key=True)
+    parent_id: Mapped[str] = mapped_column(ForeignKey("reconciliation_runs.id"), unique=True, nullable=False)
+
+
+class ImportPresetORM(Base):
+    __tablename__ = "import_presets"
+    name: Mapped[str] = mapped_column(String(100), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    mapping: Mapped[dict] = mapped_column(JSON, nullable=False)

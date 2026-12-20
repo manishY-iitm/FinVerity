@@ -1,6 +1,5 @@
 import csv
 import io
-import json
 from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, TypeVar
@@ -9,7 +8,9 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from ...llm_service import MEDIA_TYPES, extract_document, generate_followup
+from ...llm_service import MEDIA_TYPES, generate_followup
+from ...security import verify_upload_bytes
+from .local_documents import parse_local_document
 from ..reconciliation.matcher import reconcile
 from ..schemas.models import BankCredit, FollowupRequest, FollowupResponse, HealthResponse, Invoice, ReconcileResponse
 
@@ -41,13 +42,7 @@ def csv_rows(data: bytes, model: type[T]) -> list[dict]:
 def parse_rows(data: bytes, suffix: str, model: type[T]) -> list[T]:
     adapter = TypeAdapter(list[model])
     if suffix in MEDIA_TYPES:
-        required = [name for name, field in model.model_fields.items() if field.is_required()]
-        optional = [name for name in model.model_fields if name not in required]
-        fields = f"required fields {', '.join(required)}; optional fields {', '.join(optional)}"
-        if model is BankCredit:
-            fields += ". Include only positive incoming bank credits and omit debit rows"
-        rows = extract_document(data, MEDIA_TYPES[suffix], fields,
-                                lambda output: adapter.validate_python(_extraction_rows(output)))
+        rows = parse_local_document(verify_upload_bytes(f"upload{suffix}", data), model).rows
     elif suffix == ".json":
         rows = adapter.validate_json(data.removeprefix(b"\xef\xbb\xbf"))
     elif suffix == ".csv":
@@ -57,15 +52,6 @@ def parse_rows(data: bytes, suffix: str, model: type[T]) -> list[T]:
     if len(rows) > MAX_ROWS:
         raise ValueError(f"Each upload supports at most {MAX_ROWS} rows.")
     return rows
-
-
-def _extraction_rows(output: str) -> list[dict]:
-    payload = json.loads(output)
-    rows = payload["rows"]
-    if not isinstance(rows, list) or not rows or not all(isinstance(row, dict) for row in rows):
-        raise ValueError("No rows extracted")
-    # Omit absent optional fields so the row model can supply defaults.
-    return [{key: value for key, value in row.items() if value is not None} for row in rows]
 
 
 def read_upload(upload: UploadFile, model: type[T]) -> list[T]:

@@ -90,15 +90,16 @@ def _subset_options(ids, gross, taxable, target, *, allow_tds):
 
 def _evidence(invoices, transactions, documents):
     return [
-        EvidenceReference(record_type=kind, record_id=key, document_id=documents.get(kind))
+        EvidenceReference(record_type=kind, record_id=key, document_id=documents.get((kind, key), documents.get(kind)))
         for kind, keys in (("invoice", invoices), ("bank_transaction", transactions)) for key in keys
     ]
 
 
-def build_candidates(invoices, credits, documents):
+def build_candidates(invoices, credits, documents, opening=None):
+    opening = opening or {}
     invoice_map, bank_map = index_records(invoices, credits)
-    gross = {key: paise(inv.taxable_amount + inv.gst_amount) for key, inv in invoice_map.items()}
-    taxable = {key: paise(inv.taxable_amount) for key, inv in invoice_map.items()}
+    gross = {key: opening.get(key, paise(inv.taxable_amount + inv.gst_amount)) for key, inv in invoice_map.items()}
+    taxable = {key: 0 if key in opening else paise(inv.taxable_amount) for key, inv in invoice_map.items()}
     funds = {key: paise(txn.amount) for key, txn in bank_map.items()}
     duplicates = duplicate_transactions(bank_map)
     by_id = {key.casefold(): key for key in invoice_map if re.fullmatch(r"[\w-]+", key)}
@@ -150,13 +151,13 @@ def build_candidates(invoices, credits, documents):
         if required:
             difference = sum(gross[iid] for iid in ids) - target
             base = sum(taxable[iid] for iid in ids)
-            tds = difference > 0 and any(
+            tds = difference > 0 and not any(iid in opening for iid in ids) and any(
                 int((base * rate).quantize(Decimal("1"), rounding=ROUND_HALF_UP)) == difference
                 for rate in TDS_RATES
             )
             options = [(tuple(ids), difference)] if (difference == 0 or tds) else []
         else:
-            options = _subset_options(ids, gross, taxable, target, allow_tds=True)
+            options = _subset_options(ids, gross, taxable, target, allow_tds=not any(iid in opening for iid in ids))
         if options is None or len(options) > 1:
             propose(pairs, method, reason="LIMIT" if options is None else "AMBIGUOUS")
             return True
@@ -254,7 +255,8 @@ def build_candidates(invoices, credits, documents):
     return proposals
 
 
-def summarize(invoices, credits, matches, *, as_of: date, documents: dict, revision: int = 0):
+def summarize(invoices, credits, matches, *, as_of: date, documents: dict, revision: int = 0, opening=None):
+    opening = opening or {}
     invoice_map, bank_map = index_records(invoices, credits)
     invoice_cash = Counter()
     bank_cash = Counter()
@@ -321,7 +323,7 @@ def summarize(invoices, credits, matches, *, as_of: date, documents: dict, revis
 
     invoice_balances = []
     for iid, inv in sorted(invoice_map.items()):
-        total = paise(inv.taxable_amount + inv.gst_amount)
+        total = opening.get(iid, paise(inv.taxable_amount + inv.gst_amount))
         remaining = total - invoice_cash[iid] - offsets[iid]
         if remaining < 0:
             raise ValueError(f"Allocation exceeds invoice capacity for {iid}.")
@@ -353,7 +355,7 @@ def summarize(invoices, credits, matches, *, as_of: date, documents: dict, revis
                                 matches=matches, allocations=allocations, discrepancies=discrepancies)
 
 
-def reconcile_ledger(invoices, credits, *, as_of: date, documents=None):
+def reconcile_ledger(invoices, credits, *, as_of: date, documents=None, opening=None):
     documents = documents or {}
-    matches = build_candidates(invoices, credits, documents)
-    return summarize(invoices, credits, matches, as_of=as_of, documents=documents)
+    matches = build_candidates(invoices, credits, documents, opening)
+    return summarize(invoices, credits, matches, as_of=as_of, documents=documents, opening=opening)

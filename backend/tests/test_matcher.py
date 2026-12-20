@@ -121,14 +121,14 @@ class APITests(IsolatedAsyncioTestCase):
         })
         self.assertEqual(preflight.headers["access-control-allow-origin"], "http://localhost:5173")
 
-    async def test_document_upload_requires_provider(self):
+    async def test_damaged_pdf_returns_a_local_validation_error(self):
         with patch("backend.llm_service._providers", return_value=iter(())):
             response = await self.client.post("/api/reconcile", files={
-                "invoices_file": ("invoices.pdf", b"%PDF test"),
+                "invoices_file": ("invoices.pdf", b"%PDF-1.4\ninvalid"),
                 "bank_file": ("bank_statement.csv", (DEMO_DIR / "bank_statement.csv").read_bytes()),
             })
         self.assertEqual(response.status_code, 422)
-        self.assertIn("requires GEMINI_API_KEY or OPENAI_API_KEY", response.json()["detail"])
+        self.assertIn("damaged or could not be opened", response.json()["detail"])
 
     async def test_followup_template_for_all_tones_and_languages(self):
         payload = {

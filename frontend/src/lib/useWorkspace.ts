@@ -1,3 +1,4 @@
+import type { PdfUploadOptions } from './api';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   checkHealth, createDemoRunV2, createUploadRunV2, getRunAuditV2, getRunV2,
@@ -147,15 +148,18 @@ export function useWorkspace(enabled = true) {
     });
   }
 
-  async function upload(invoices: File, bank: File, label: string) {
+  async function upload(invoices: File, bank: File, label: string, options?: PdfUploadOptions) {
     return runOperation('upload', async () => {
       if (mode !== 'v1') {
         try {
-          return fromRun(await createUploadRunV2(invoices, bank, label));
+          return fromRun(await createUploadRunV2(invoices, bank, label, options));
         } catch (failure) {
           if (!endpointUnavailable(failure)) throw failure;
           setMode('v1');
         }
+      }
+      if (options && Object.values(options).some(Boolean)) {
+        throw new Error('PDF passwords and statement date ranges require the current backend. Restart it and try again.');
       }
       return {
         ...await reconcileFiles(invoices, bank),

@@ -1,3 +1,4 @@
+import type { PdfUploadOptions } from '../lib/api';
 import { useEffect, useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Check, FileSpreadsheet, FileText, LoaderCircle, Upload, X } from 'lucide-react';
@@ -6,7 +7,7 @@ import { combineInvoiceFiles, MAX_DOCUMENT_BYTES } from '../lib/invoiceFiles';
 const formats = ['.csv', '.json', '.pdf', '.png', '.jpg', '.jpeg', '.webp'];
 
 interface UploadFormProps {
-  onSubmit: (invoice: File, bank: File, label: string) => Promise<boolean>;
+  onSubmit: (invoice: File, bank: File, label: string, options?: PdfUploadOptions) => Promise<boolean>;
   isSubmitting: boolean;
   disabled: boolean;
   supportsExcel: boolean;
@@ -78,6 +79,12 @@ export function UploadForm({ onSubmit, isSubmitting, disabled, supportsExcel, er
   const [invoices, setInvoices] = useState<File[]>([]);
   const [bank, setBank] = useState<File[]>([]);
   const [label, setLabel] = useState('');
+  const [bankPdfPassword, setBankPdfPassword] = useState('');
+  const [invoicePdfPassword, setInvoicePdfPassword] = useState('');
+  const [statementFrom, setStatementFrom] = useState('');
+  const [statementTo, setStatementTo] = useState('');
+  const bankIsPdf = bank[0]?.name.toLowerCase().endsWith('.pdf');
+  const invoiceIsPdf = invoices[0]?.name.toLowerCase().endsWith('.pdf');
   const [validation, setValidation] = useState<string | null>(null);
   const [preparing, setPreparing] = useState(false);
   const labelId = useId();
@@ -103,6 +110,8 @@ export function UploadForm({ onSubmit, isSubmitting, disabled, supportsExcel, er
       setValidation('Choose one invoice register, or several JSON registers to combine.');
       return;
     }
+    if (invoiceField) setInvoicePdfPassword('');
+    else { setBankPdfPassword(''); setStatementFrom(''); setStatementTo(''); }
     save(files);
   }
 
@@ -117,7 +126,16 @@ export function UploadForm({ onSubmit, isSubmitting, disabled, supportsExcel, er
     setPreparing(true);
     try {
       const register = await combineInvoiceFiles(invoices);
-      if (await onSubmit(register, bank[0], label)) { setInvoices([]); setBank([]); setLabel(''); }
+      if (await onSubmit(register, bank[0], label, {
+        bankPdfPassword: bankIsPdf ? bankPdfPassword : undefined,
+        invoicePdfPassword: invoiceIsPdf ? invoicePdfPassword : undefined,
+        statementFrom: bankIsPdf ? statementFrom : undefined,
+        statementTo: bankIsPdf ? statementTo : undefined,
+      })) {
+        setInvoices([]); setBank([]); setLabel('');
+        setBankPdfPassword(''); setInvoicePdfPassword('');
+        setStatementFrom(''); setStatementTo('');
+      }
     } catch (failure) {
       setValidation(failure instanceof Error ? failure.message : 'Could not prepare the invoice files.');
     } finally {
@@ -151,6 +169,36 @@ export function UploadForm({ onSubmit, isSubmitting, disabled, supportsExcel, er
         <label className="upload-run-name" htmlFor={labelId}>Run name <span>Optional</span>
           <input id={labelId} type="text" maxLength={180} value={label} disabled={disabled || preparing} placeholder="e.g. December close" onChange={(event) => { setLabel(event.target.value); setValidation(null); }} />
         </label>
+        {(bankIsPdf || invoiceIsPdf) && (
+          <details className="upload-formats" open={error?.includes('PDF password') || undefined}>
+            <summary>PDF options</summary>
+            <p>PDF files are processed locally. Enter a PDF password only if the file is locked.</p>
+            {bankIsPdf && (
+              <label className="upload-run-name">Bank statement PDF password
+                <input type="password" autoComplete="off" maxLength={512} value={bankPdfPassword} disabled={disabled || preparing}
+                  onChange={(event) => setBankPdfPassword(event.target.value)} />
+              </label>
+            )}
+            {invoiceIsPdf && (
+              <label className="upload-run-name">Invoice PDF password
+                <input type="password" autoComplete="off" maxLength={512} value={invoicePdfPassword} disabled={disabled || preparing}
+                  onChange={(event) => setInvoicePdfPassword(event.target.value)} />
+              </label>
+            )}
+            {bankIsPdf && (
+              <div className="upload-file-grid">
+                <label className="upload-run-name">Statement from <span>Optional</span>
+                  <input type="date" value={statementFrom} disabled={disabled || preparing}
+                    onChange={(event) => setStatementFrom(event.target.value)} />
+                </label>
+                <label className="upload-run-name">Statement to <span>Optional</span>
+                  <input type="date" value={statementTo} min={statementFrom || undefined} disabled={disabled || preparing}
+                    onChange={(event) => setStatementTo(event.target.value)} />
+                </label>
+              </div>
+            )}
+          </details>
+        )}
         {(validation || error) && <p className="inline-message upload-error" role="alert">{validation || error}</p>}
         {isSubmitting && <p className="upload-progress" role="status"><LoaderCircle className="animate-spin" size={16} aria-hidden="true" /> Waiting for the backend to process this run…</p>}
         {!isSubmitting && preparing && <p className="upload-progress" role="status"><LoaderCircle className="animate-spin" size={16} aria-hidden="true" /> Preparing the invoice register…</p>}

@@ -1,6 +1,9 @@
 """Typed financial records and candidate review for existing v2 runs."""
 
+import os
 from typing import Annotated
+
+from pydantic import BaseModel, Field
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, update
@@ -12,6 +15,7 @@ from ..database.db import (
 from ..reconciliation.ledger import summarize
 from ..schemas.ledger import CandidateState, InvestigationResult, LedgerModel, MatchReview, ReconciliationResult
 from ..schemas.models import BankTransaction, Invoice
+from .access import require_role
 
 router = APIRouter(prefix="/api/v2/runs", tags=["Allocation ledger"])
 SessionDependency = Annotated[Session, Depends(get_session)]
@@ -93,14 +97,67 @@ def get_investigation(
                                items_requiring_review=[item for item in items if item.code in requires_review])
 
 
+class Assignment(BaseModel):
+    revision: Annotated[int, Field(ge=0)]
+    assignee: Annotated[str, Field(min_length=1, max_length=120)]
+
+
+def _save_revision(session, snapshot, old_revision, result, payload):
+    changed = session.execute(update(ReconciliationLedgerORM).where(
+        ReconciliationLedgerORM.run_id == snapshot.run_id, ReconciliationLedgerORM.revision == old_revision,
+    ).values(revision=result.revision, result_json={**payload, "result": result.model_dump(mode="json")}))
+    if changed.rowcount != 1:
+        session.rollback()
+        raise HTTPException(409, detail="Ledger revision changed. Reload it before reviewing.")
+
+
+@router.get("/{run_id}/review-queue")
+def review_queue(run_id: str, session: SessionDependency):
+    result = _ledger(session, run_id)
+    snapshot = session.get(ReconciliationLedgerORM, run_id)
+    metadata = snapshot.result_json.get("review", {})
+    return {"revision": result.revision, "items": [
+        {"candidate": match, "assigned_to": metadata.get(match.candidate_id, {}).get("assignee"),
+         "awaiting_second_approval": "first_approval" in metadata.get(match.candidate_id, {})}
+        for match in result.matches if match.state == CandidateState.PENDING_REVIEW
+        or "first_approval" in metadata.get(match.candidate_id, {})
+    ]}
+
+
+@router.post("/{run_id}/matches/{candidate_id}/assign")
+def assign_review(run_id: str, candidate_id: str, payload: Assignment, session: SessionDependency):
+    require_role("admin")
+    result = _ledger(session, run_id)
+    if result.revision != payload.revision:
+        raise HTTPException(409, detail="Ledger revision changed.")
+    if not any(match.candidate_id == candidate_id and match.state == CandidateState.PENDING_REVIEW
+               for match in result.matches):
+        raise HTTPException(404, detail="Pending match candidate not found.")
+    snapshot = session.get(ReconciliationLedgerORM, run_id)
+    document = dict(snapshot.result_json)
+    if document.get("sealed"):
+        raise HTTPException(409, detail="This period is closed because balances have been carried forward.")
+    metadata = dict(document.get("review", {}))
+    metadata[candidate_id] = {**metadata.get(candidate_id, {}), "assignee": payload.assignee}
+    result.revision += 1
+    _save_revision(session, snapshot, payload.revision, result, {**document, "review": metadata})
+    session.add(AuditEventORM(run_id=run_id, actor=session.info.get("actor", "admin:local"),
+                              action="LEDGER_ASSIGNED", after_state={"candidate_id": candidate_id,
+                                                                     "assignee": payload.assignee}))
+    session.commit()
+    return {"revision": result.revision, "assignee": payload.assignee}
+
+
 @router.post(
     "/{run_id}/matches/{candidate_id}/review",
     summary="Review a settlement candidate using the current ledger revision",
     responses={409: {"description": "Revision changed or candidate has already been reviewed"}},
 )
 def review_match(
-    run_id: str, candidate_id: str, payload: MatchReview, session: SessionDependency,
+    run_id: str, candidate_id: str, payload: MatchReview, session: SessionDependency, preview: bool = False,
 ) -> ReconciliationResult:
+    user = require_role("admin", "reviewer")
+    actor = user.actor if user else payload.actor
     previous = _ledger(session, run_id)
     if previous.revision != payload.revision:
         raise HTTPException(409, detail="Ledger revision changed. Reload it before reviewing.")
@@ -116,6 +173,17 @@ def review_match(
     if payload.action == "OVERRIDE" and not payload.allocations:
         raise HTTPException(422, detail="Provide positive paise allocations when overriding a candidate.")
 
+    snapshot = session.get(ReconciliationLedgerORM, run_id)
+    assert snapshot is not None
+    document = dict(snapshot.result_json)
+    if document.get("sealed"):
+        raise HTTPException(409, detail="This period is closed because balances have been carried forward.")
+    metadata = dict(document.get("review", {}))
+    review = dict(metadata.get(candidate_id, {}))
+    if review.get("assignee") not in {None, actor} and not review.get("first_approval") and (
+        user is not None and user.role != "admin"
+    ):
+        raise HTTPException(403, detail="This candidate is assigned to another reviewer.")
     before = candidate.model_dump(mode="json")
     candidate.state = CandidateState.REJECTED if payload.action == "REJECT" else CandidateState.APPROVED
     if payload.action == "OVERRIDE":
@@ -126,26 +194,44 @@ def review_match(
 
     run = _run(session, run_id)
     records = _records(session, run_id)
-    documents = {
-        "invoice": next((row.document_id for row in records.invoices if row.document_id), None),
-        "bank_transaction": next((row.document_id for row in records.bank_transactions if row.document_id), None),
-    }
+    documents = {("invoice", row.invoice_id): row.document_id for row in records.invoices}
+    documents.update({("bank_transaction", row.txn_id): row.document_id for row in records.bank_transactions})
     try:
         result = summarize(records.invoices, records.bank_transactions, previous.matches, as_of=run.as_of_date,
-                           documents=documents, revision=previous.revision + 1)
+                           documents=documents, revision=previous.revision + 1, opening=document.get('opening_paise'))
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
 
-    snapshot = session.get(ReconciliationLedgerORM, run_id)
-    assert snapshot is not None
-    document = {**snapshot.result_json, "result": result.model_dump(mode="json")}
-    changed = session.execute(update(ReconciliationLedgerORM).where(
-        ReconciliationLedgerORM.run_id == run_id, ReconciliationLedgerORM.revision == payload.revision,
-    ).values(revision=result.revision, result_json=document))
-    if changed.rowcount != 1:
-        session.rollback()
-        raise HTTPException(409, detail="Ledger revision changed. Reload it before reviewing.")
-    session.add(AuditEventORM(run_id=run_id, actor=payload.actor, action=f"LEDGER_{payload.action}",
-                              before_state=before, after_state=candidate.model_dump(mode="json"), note=payload.note))
+    if preview:
+        return result
+
+    threshold = int(os.getenv("FINVERITY_DUAL_APPROVAL_PAISE", "0"))
+    decision = candidate.model_dump(mode="json")
+    amount = sum(edge.amount_paise for edge in candidate.proposed_allocations) + sum(
+        adjustment.amount_paise for adjustment in candidate.adjustments
+    )
+    if payload.action == "OVERRIDE" and threshold > 0 and amount >= threshold:
+        if user is None:
+            raise HTTPException(403, detail="High-value overrides require authenticated reviewers.")
+        first = review.get("first_approval")
+        if first is None:
+            review["first_approval"] = {"actor": actor, "decision": decision}
+            metadata[candidate_id] = review
+            queued = _ledger(session, run_id)
+            queued.revision += 1
+            _save_revision(session, snapshot, previous.revision, queued, {**document, "review": metadata})
+            session.add(AuditEventORM(run_id=run_id, actor=actor, action="LEDGER_FIRST_APPROVAL",
+                                      before_state=before, after_state=decision, note=payload.note))
+            session.commit()
+            return queued
+        if first["actor"] == actor or first["decision"] != decision:
+            raise HTTPException(409, detail="The identical override requires a different authenticated reviewer.")
+    elif review.get("first_approval") and payload.action != "REJECT":
+        raise HTTPException(409, detail="A high-value override has already been proposed for this candidate.")
+    review.pop("first_approval", None)
+    metadata[candidate_id] = review
+    _save_revision(session, snapshot, payload.revision, result, {**document, "review": metadata})
+    session.add(AuditEventORM(run_id=run_id, actor=actor, action=f"LEDGER_{payload.action}",
+                              before_state=before, after_state=decision, note=payload.note))
     session.commit()
     return result

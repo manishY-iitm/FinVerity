@@ -293,3 +293,177 @@ class TestAllocationLedgerAPI:
             assert accepted.status_code == 200, accepted.text
             assert accepted.json()["revision"] == 1
             assert not accepted.json()["discrepancies"]
+
+
+class TestWorkspaceAdditions:
+    def test_preflight_source_correction_and_retention(self, tmp_path, monkeypatch):
+        from backend import security
+
+        init_db(f"sqlite:///{tmp_path / 'features.db'}")
+        monkeypatch.setattr(security, "STORAGE_ROOT", tmp_path / "storage")
+        with TestClient(app) as client:
+            preset = client.post("/api/v2/imports/presets/custom-bank", json={
+                "kind": "bank_transaction", "mapping": {"txn_id": "No", "txn_date": "Posting", "amount": "Value"},
+            })
+            assert preset.status_code == 200, preset.text
+            preview = client.post("/api/v2/imports/preview", data={"kind": "bank_transaction", "preset": "custom-bank"},
+                                  files={"source": ("bank.csv", b"No,Posting,Value\nA,2026-12-20,100.01\nB,2026-12-20,invalid\n")})
+            assert preview.status_code == 200, preview.text
+            assert preview.json()["records"][0]["amount"] == "100.01"
+            assert preview.json()["errors"][0]["line"] == 3
+            assert preview.json()["normalized_file"] is None
+            demo = client.post("/api/v2/runs", json={"mode": "demo"}).json()
+            base = f"/api/v2/runs/{demo['run']['run_id']}"
+            evidence = client.get(f"{base}/evidence/bank_transaction/TXN-001").json()
+            assert evidence["source"]["row"] == 2
+            assert evidence["source"]["raw"]["txn_id"] == "TXN-001"
+            source = evidence["source"]["download_url"]
+            assert client.get(source).headers["content-disposition"].startswith("attachment")
+            records = client.get(f"{base}/records").json()
+            records["invoices"][0]["taxable_amount"] = "50000.01"
+            corrected = client.post(f"{base}/corrections", json=records)
+            assert corrected.status_code == 200, corrected.text
+            fork = corrected.json()["run_id"]
+            corrected_source = client.get(f"/api/v2/runs/{fork}/evidence/invoice/FV-26-101").json()
+            assert corrected_source["record"]["taxable_amount"] == "50000.01"
+            assert corrected_source["source"]["raw"]["taxable_amount"] == 50000
+            assert client.delete(source).status_code == 200
+            assert client.get(source).status_code == 410
+            assert client.get(f"{base}/evidence/bank_transaction/TXN-001").json()["source"]["raw"] is None
+
+    def test_next_period_preserves_paise_filters_duplicates_and_seals_parent(self, tmp_path, monkeypatch):
+        import json
+        from backend import security
+        from backend.app.database.db import get_session
+        from backend.services import persist_reconciliation_run
+
+        monkeypatch.setattr(security, "STORAGE_ROOT", tmp_path / "storage")
+        init_db(f"sqlite:///{tmp_path / 'period.db'}")
+        bill = Invoice(invoice_id="INV-1", buyer_name="Vendor Alpha", invoice_date=date(2026, 10, 1),
+                       due_date=date(2026, 11, 1), taxable_amount="100.03", gst_amount="18.00")
+        old = BankCredit(txn_id="T1", utr="UTR-1", txn_date=date(2026, 12, 18),
+                         amount="20.01", narration="INV-1")
+        dependency = get_session()
+        try:
+            run = persist_reconciliation_run(next(dependency), label="Opening", as_of_date=date(2026, 12, 20),
+                                             invoices=[bill], credits=[old])
+        finally:
+            dependency.close()
+        base = f"/api/v2/runs/{run.id}"
+        bank = [old.model_dump(mode="json"),
+                {"txn_id": "T2", "utr": "UTR-2", "txn_date": "2026-12-22", "narration": "INV-1", "amount": "98.02"}]
+        files = {"bank_file": ("next.json", json.dumps(bank), "application/json")}
+        with TestClient(app) as client:
+            before = client.get(f"{base}/ledger").json()
+            created = client.post(f"{base}/next-period", files=files, data={"as_of": "2026-12-31"})
+            assert created.status_code == 200, created.text
+            body = created.json()
+            assert body["skipped_transactions"] == ["T1"]
+            assert body["opening_balances_paise"] == {"INV-1": 9802}
+            assert body["ledger"]["invoices"][0]["remaining_paise"] == 0
+            assert client.post(f"{base}/next-period", files=files, data={"as_of": "2026-12-31"}).status_code == 409
+            review = f"{base}/matches/{before['matches'][0]['candidate_id']}/review"
+            assert client.post(review, json={"revision": 1, "action": "REJECT"}).status_code == 409
+            next_url = f"/api/v2/runs/{body['run_id']}"
+            report = client.get(f"{next_url}/period-report").json()
+            assert len(report["periods"]) == 2
+            assert report["periods"][0]["short_payment_paise_by_buyer"] == {"Vendor Alpha": 9802}
+            assert "PERIOD_CLOSED" in client.get(f"{next_url}/period-report.csv").text
+
+    def test_pilot_workspace_isolation_and_dual_approval(self, tmp_path, monkeypatch):
+        import json
+        from hashlib import sha256
+        from fastapi import FastAPI
+        from backend.app.api.access import configure_access
+        from backend.app.api.ledger_routes import router as ledger_router
+        from backend.app.api.v2_routes import router as v2_router
+        from backend.app.api.workspace_routes import router as workspace_router
+
+        tokens = {name: f"{name}-{'x' * 32}" for name in ("alpha", "beta", "gamma")}
+        roles = {"alpha": ("one", "admin"), "beta": ("one", "reviewer"), "gamma": ("two", "viewer")}
+        config = {sha256(token.encode()).hexdigest(): {"workspace": roles[name][0], "actor": name,
+                                                       "role": roles[name][1]} for name, token in tokens.items()}
+        monkeypatch.setenv("FINVERITY_ACCESS_JSON", json.dumps(config))
+        monkeypatch.setenv("FINVERITY_WORKSPACE_ROOT", str(tmp_path))
+        monkeypatch.setenv("FINVERITY_DUAL_APPROVAL_PAISE", "1")
+        pilot = FastAPI()
+        configure_access(pilot)
+        for router in (ledger_router, v2_router, workspace_router):
+            pilot.include_router(router)
+
+        def auth(name):
+            return {"Authorization": f"Bearer {tokens[name]}"}
+
+        with TestClient(pilot) as client:
+            assert client.get("/api/v2/runs").status_code == 401
+            created = client.post("/api/v2/runs", json={"mode": "demo"}, headers=auth("alpha"))
+            assert created.status_code == 200, created.text
+            base = f"/api/v2/runs/{created.json()['run']['run_id']}"
+            assert client.get(f"{base}/ledger", headers=auth("gamma")).status_code == 404
+            assert client.post("/api/v2/runs", json={"mode": "demo"}, headers=auth("gamma")).status_code == 403
+            ledger = client.get(f"{base}/ledger", headers=auth("beta")).json()
+            tds = next(item for item in ledger["matches"] if item["reason"] == "POSSIBLE_TDS")
+            url = f"{base}/matches/{tds['candidate_id']}/review"
+            decision = {"revision": 0, "action": "OVERRIDE", "allocations": tds["proposed_allocations"]}
+            preview = client.post(url, params={"preview": True}, json=decision, headers=auth("alpha"))
+            assert preview.status_code == 200, preview.text
+            assert len(preview.json()["allocations"]) == len(ledger["allocations"]) + 1
+            first = client.post(url, json=decision, headers=auth("alpha"))
+            assert first.status_code == 200, first.text
+            assert first.json()["allocations"] == ledger["allocations"]
+            decision["revision"] = 1
+            assert client.post(url, json=decision, headers=auth("alpha")).status_code == 409
+            second = client.post(url, json=decision, headers=auth("beta"))
+            assert second.status_code == 200, second.text
+            assert len(second.json()["allocations"]) == len(ledger["allocations"]) + 1
+
+
+def test_password_protected_pdf_upload_reconciles_without_a_provider(tmp_path, monkeypatch):
+    import pymupdf
+    import backend.llm_service as llm
+    import backend.security as security
+
+    def fail_provider(*args, **kwargs):
+        raise AssertionError("PDF import must stay local")
+
+    monkeypatch.setattr(llm, "extract_document", fail_provider)
+    monkeypatch.setattr(security, "STORAGE_ROOT", tmp_path / "source")
+    init_db(f"sqlite:///{tmp_path / 'offline-pdf.db'}")
+
+    with pymupdf.open() as doc:
+        page = doc.new_page()
+        page.insert_text((30, 40), "\n".join((
+            "Invoice No: OFFLINE-1", "Invoice Date: 01 Dec 2026", "Due Date: 15 Dec 2026",
+            "Bill To: Example Buyer", "Subtotal: 100.00", "GST: 18.00", "Total Due: 118.00",
+        )), fontname="cour", fontsize=10)
+        invoices = doc.tobytes()
+    with pymupdf.open() as doc:
+        page = doc.new_page()
+        def statement_row(*values):
+            return "".join(f"{value:<{column}}" for value, column in zip(values, (16, 29, 13, 13, 15)))
+
+        page.insert_text((30, 40), "\n".join((
+            statement_row("Date", "Description", "Debit", "Credit", "Balance"),
+            statement_row("02/12/2026", "NEFT OFFLINE-1", "-", "118.00", "4000.00"),
+            statement_row("02/12/2026", "Outgoing charge", "25.00", "-", "3975.00"),
+        )), fontname="cour", fontsize=8)
+        locked = doc.tobytes(encryption=pymupdf.PDF_ENCRYPT_AES_256,
+                             user_pw="demo-password", owner_pw="demo-owner")
+
+    files = {"invoices_file": ("invoices.pdf", invoices), "bank_file": ("statement.pdf", locked)}
+    with TestClient(app) as client:
+        missing = client.post("/api/v2/runs", files=files)
+        assert missing.status_code == 422
+        assert "password-protected" in missing.json()["detail"]
+        wrong = client.post("/api/v2/runs", files=files, data={"bank_pdf_password": "wrong-password"})
+        assert wrong.status_code == 422
+        assert "incorrect" in wrong.json()["detail"] and "wrong-password" not in wrong.text
+        response = client.post("/api/v2/runs", files=files, data={"bank_pdf_password": "demo-password"})
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert "demo-password" not in response.text
+        assert [doc["parse_method"] for doc in body["documents"]] == ["local_pdf", "local_pdf"]
+        ledger = client.get(f"/api/v2/runs/{body['run']['run_id']}/ledger").json()
+        assert len(ledger["transactions"]) == 1
+        assert ledger["allocations"][0]["amount_paise"] == 11800
+        assert ledger["invoices"][0]["remaining_paise"] == 0

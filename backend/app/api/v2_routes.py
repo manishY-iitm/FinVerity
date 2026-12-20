@@ -17,7 +17,9 @@ from ..database.db import DocumentORM, ReconciliationResultORM, ReconciliationRu
 from ...document_pipeline import parse_verified_document
 from ..schemas.models import BankCredit, Invoice
 from ...security import MAX_FILE_BYTES, verify_upload_bytes
+from .access import require_role
 from .ledger_routes import _ledger
+from .local_documents import parse_local_document
 from ...services import (
     apply_human_review,
     create_persisted_followup,
@@ -50,10 +52,12 @@ class FollowUpV2Payload(BaseModel):
     actor: str = Field(default="reviewer:local", max_length=120)
 
 
-def _read_and_parse(upload: UploadFile, model):
+def _read_and_parse(upload: UploadFile, model, *, password=None, start=None, end=None):
     data = upload.file.read(MAX_FILE_BYTES + 1)
     try:
         verified = verify_upload_bytes(upload.filename, data)
+        if verified.suffix in {".pdf", ".png", ".jpg", ".jpeg", ".webp"}:
+            return verified, parse_local_document(verified, model, password=password, start=start, end=end)
         parsed = parse_verified_document(verified, model)
         return verified, parsed
     except ValidationError as exc:
@@ -88,6 +92,7 @@ def get_runs(session: Annotated[Session, Depends(get_session)]):
 
 @router.post("/runs/demo")
 def create_demo_run(session: Annotated[Session, Depends(get_session)]):
+    require_role("admin", "editor")
     inv_bytes = (DEMO_DIR / "invoices.json").read_bytes()
     bank_bytes = (DEMO_DIR / "bank_statement.csv").read_bytes()
 
@@ -121,6 +126,10 @@ async def create_run(
     invoices_file: Annotated[UploadFile | None, File()] = None,
     bank_file: Annotated[UploadFile | None, File()] = None,
     label: Annotated[str | None, Form()] = None,
+    bank_pdf_password: Annotated[str | None, Form()] = None,
+    invoice_pdf_password: Annotated[str | None, Form()] = None,
+    statement_from: Annotated[date | None, Form()] = None,
+    statement_to: Annotated[date | None, Form()] = None,
 ):
     if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() == "application/json":
         try:
@@ -132,17 +141,24 @@ async def create_run(
         return await run_in_threadpool(create_demo_run, session)
     if invoices_file is None or bank_file is None:
         raise HTTPException(422, detail="Both invoices_file and bank_file are required.")
-    return await run_in_threadpool(_create_upload_run, invoices_file, bank_file, session, label)
+    return await run_in_threadpool(_create_upload_run, invoices_file, bank_file, session, label,
+                                   bank_pdf_password, invoice_pdf_password, statement_from, statement_to)
 
 
 def _create_upload_run(
     invoices_file: Annotated[UploadFile, File()],
     bank_file: Annotated[UploadFile, File()],
     session: Annotated[Session, Depends(get_session)],
-    label: Annotated[str | None, Form()] = None,
+    label: str | None = None,
+    bank_pdf_password: str | None = None,
+    invoice_pdf_password: str | None = None,
+    statement_from: date | None = None,
+    statement_to: date | None = None,
 ):
-    inv_verified, inv_parsed = _read_and_parse(invoices_file, Invoice)
-    bank_verified, bank_parsed = _read_and_parse(bank_file, BankCredit)
+    require_role("admin", "editor")
+    inv_verified, inv_parsed = _read_and_parse(invoices_file, Invoice, password=invoice_pdf_password)
+    bank_verified, bank_parsed = _read_and_parse(bank_file, BankCredit, password=bank_pdf_password,
+                                               start=statement_from, end=statement_to)
     run_label = (label or f"{inv_verified.safe_name} + {bank_verified.safe_name}")[:200]
 
     try:
@@ -190,6 +206,7 @@ def review_result(
     payload: ReviewPayload,
     session: Annotated[Session, Depends(get_session)],
 ):
+    require_role("admin", "reviewer")
     try:
         updated = apply_human_review(
             session,
