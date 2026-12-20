@@ -266,7 +266,6 @@ button:disabled, select:disabled { cursor: not-allowed; }
 .upload-run-name span { margin-left: 5px; color: var(--muted); font-size: 11px; font-weight: 500; }
 .upload-run-name input { display: block; width: min(100%, 340px); margin-top: 5px; font-weight: 500; }
 .upload-actions { display: flex; justify-content: flex-end; gap: 7px; margin-top: 15px; }
-.bank-upload-form > .inline-message { margin-top: 12px; }
 
 .inline-message, .connection-banner, .batch-notice { display: flex; align-items: center; gap: 8px; padding: 8px 11px; border: 1px solid #ecd6bc; border-radius: 8px; background: #fff7ed; color: #78471c; font-size: 13px; overflow-wrap: anywhere; }
 .inline-message .text-action, .connection-banner button { margin-left: auto; flex-shrink: 0; min-height: 30px; font-weight: 650; }

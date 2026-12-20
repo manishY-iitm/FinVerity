@@ -57,4 +57,6 @@
 
 - [x] Styled Reports and Analytics with the shared split workspace, peach CSV action, and stacked mobile run history. Verified demo CSV export, legacy report fallback, and layouts from 320px through desktop.
 
+- [x] Restyled bank statement upload with the shared charcoal and peach split layout and file readiness status. Polished the desktop workspace, Audit, Settings, and landing actions. Verified the sample upload through the API and checked the desktop routes in Edge.
+
 ## BLOCKERS / CONTRACT REQUESTS

@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import type { FormEvent } from 'react';
-import { FileSpreadsheet, FileText, LoaderCircle, Upload, X } from 'lucide-react';
+import { Check, FileSpreadsheet, FileText, LoaderCircle, Upload, X } from 'lucide-react';
 import { combineInvoiceFiles, MAX_DOCUMENT_BYTES } from '../lib/invoiceFiles';
 
 const formats = ['.csv', '.json', '.pdf', '.png', '.jpg', '.jpeg', '.webp'];
@@ -49,7 +49,7 @@ function FileField({ label, files, accept, disabled, Icon, multiple, onChange }:
 
   return (
     <div className="file-field">
-      <label htmlFor={id} className="upload-dropzone" data-dragging={dragging}
+      <label htmlFor={id} className="upload-dropzone" data-dragging={dragging} data-selected={files.length > 0} data-disabled={disabled}
         onDragOver={(event) => { event.preventDefault(); if (!disabled) setDragging(true); }}
         onDragLeave={() => setDragging(false)}
         onDrop={(event) => { event.preventDefault(); setDragging(false); receive(Array.from(event.dataTransfer.files)); }}
@@ -74,7 +74,7 @@ function FileField({ label, files, accept, disabled, Icon, multiple, onChange }:
   );
 }
 
-export function UploadForm({ onSubmit, isSubmitting, disabled, supportsExcel, error, onCancel, onFileChange }: UploadFormProps) {
+export function UploadForm({ onSubmit, isSubmitting, disabled, supportsExcel, error, onCancel, onFileChange, workspace = false }: UploadFormProps & { workspace?: boolean }) {
   const [invoices, setInvoices] = useState<File[]>([]);
   const [bank, setBank] = useState<File[]>([]);
   const [label, setLabel] = useState('');
@@ -82,6 +82,7 @@ export function UploadForm({ onSubmit, isSubmitting, disabled, supportsExcel, er
   const [preparing, setPreparing] = useState(false);
   const labelId = useId();
   const accepted = supportsExcel ? ['.xlsx', ...formats] : formats;
+  const formatLabel = `${supportsExcel ? 'XLSX, ' : ''}CSV, JSON, PDF, PNG, JPEG or WebP. Up to 5 MiB per file.`;
 
   function choose(files: File[], save: (files: File[]) => void, invoiceField: boolean) {
     onFileChange();
@@ -124,24 +125,41 @@ export function UploadForm({ onSubmit, isSubmitting, disabled, supportsExcel, er
     }
   }
 
+  const selectedSources = Number(invoices.length > 0) + Number(bank.length > 0);
+  const invoiceField = <FileField label="Invoice register" files={invoices} accept={accepted} disabled={disabled || preparing} Icon={FileText} multiple onChange={(files) => choose(files, setInvoices, true)} />;
+  const bankField = <FileField label="Bank statement" files={bank} accept={accepted} disabled={disabled || preparing} Icon={FileSpreadsheet} onChange={(files) => choose(files, setBank, false)} />;
+
   return (
-    <form onSubmit={(event) => void submit(event)} className="bank-upload-form">
-      <div className="upload-file-grid">
-        <FileField label="Invoice register" files={invoices} accept={accepted} disabled={disabled || preparing} Icon={FileText} multiple onChange={(files) => choose(files, setInvoices, true)} />
-        <FileField label="Bank statement" files={bank} accept={accepted} disabled={disabled || preparing} Icon={FileSpreadsheet} onChange={(files) => choose(files, setBank, false)} />
+    <form onSubmit={(event) => void submit(event)} className={workspace ? 'workspace-split bank-upload-workspace' : 'bank-upload-form'}>
+      <div className={workspace ? 'bank-upload-sources' : 'upload-file-grid'}>
+        {workspace && <h3>Source files</h3>}
+        {workspace ? <>{bankField}{invoiceField}</> : <>{invoiceField}{bankField}</>}
+        {workspace && <p className="upload-formats">{formatLabel} Multiple JSON invoice registers can be combined.</p>}
       </div>
-      <p className="upload-formats">{supportsExcel && 'XLSX, '}CSV, JSON, PDF, PNG, JPEG or WebP. Up to 5 MiB per file. You can combine multiple JSON invoice registers in one run.</p>
-      <label className="upload-run-name" htmlFor={labelId}>Run name <span>Optional</span>
-        <input id={labelId} type="text" maxLength={180} value={label} disabled={disabled || preparing} placeholder="e.g. December close" onChange={(event) => { setLabel(event.target.value); setValidation(null); }} />
-      </label>
-      {(validation || error) && <p className="inline-message" role="alert">{validation || error}</p>}
-      {isSubmitting && <p className="upload-progress" role="status"><LoaderCircle className="animate-spin" size={16} /> Waiting for the backend to process this run…</p>}
-      {!isSubmitting && preparing && <p className="upload-progress" role="status"><LoaderCircle className="animate-spin" size={16} /> Preparing the invoice register…</p>}
-      <div className="upload-actions">
-        {onCancel && <button type="button" className="dashboard-button" disabled={disabled || preparing} onClick={onCancel}>Cancel</button>}
-        <button className="dashboard-button primary-button" type="submit" disabled={disabled || preparing || !invoices.length || !bank.length}>
-          <Upload size={16} />{isSubmitting || preparing ? 'Reconciling…' : 'Run reconciliation'}
-        </button>
+      <div className={workspace ? 'workspace-inline-evidence bank-upload-details' : undefined}>
+        {workspace ? (
+          <>
+            <h3>Run details</h3>
+            <p className="upload-readiness" data-ready={selectedSources === 2} role="status">
+              {selectedSources === 2 && <Check size={15} aria-hidden="true" />}
+              {selectedSources === 2 ? 'Both required sources selected' : `${selectedSources} of 2 required sources selected`}
+            </p>
+          </>
+        ) : (
+          <p className="upload-formats">{formatLabel} You can combine multiple JSON invoice registers in one run.</p>
+        )}
+        <label className="upload-run-name" htmlFor={labelId}>Run name <span>Optional</span>
+          <input id={labelId} type="text" maxLength={180} value={label} disabled={disabled || preparing} placeholder="e.g. December close" onChange={(event) => { setLabel(event.target.value); setValidation(null); }} />
+        </label>
+        {(validation || error) && <p className="inline-message upload-error" role="alert">{validation || error}</p>}
+        {isSubmitting && <p className="upload-progress" role="status"><LoaderCircle className="animate-spin" size={16} aria-hidden="true" /> Waiting for the backend to process this run…</p>}
+        {!isSubmitting && preparing && <p className="upload-progress" role="status"><LoaderCircle className="animate-spin" size={16} aria-hidden="true" /> Preparing the invoice register…</p>}
+        <div className="upload-actions">
+          {onCancel && <button type="button" className="dashboard-button" disabled={disabled || preparing} onClick={onCancel}>Cancel</button>}
+          <button className="dashboard-button primary-button" type="submit" disabled={disabled || preparing || selectedSources < 2}>
+            <Upload size={16} aria-hidden="true" />{isSubmitting || preparing ? 'Reconciling…' : 'Run reconciliation'}
+          </button>
+        </div>
       </div>
     </form>
   );
@@ -161,7 +179,7 @@ export function UploadModal({ isOpen, onClose, ...form }: UploadFormProps & { is
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="upload-dialog-title">
       <div className="animate-backdrop-in fixed inset-0 bg-black/60" onClick={() => { if (!form.isSubmitting) onClose(); }} />
-      <div className="dashboard-panel animate-modal-in relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-xl overflow-y-auto overscroll-contain shadow-2xl">
+      <div className="dashboard-panel upload-dialog-panel animate-modal-in relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-xl overflow-y-auto overscroll-contain shadow-2xl">
         <header className="panel-heading">
           <div><h2 id="upload-dialog-title">New reconciliation run</h2><p>Add invoice documents and the corresponding bank statement.</p></div>
           <button type="button" className="icon-button" data-dialog-focus aria-label="Close upload dialog" disabled={form.isSubmitting} onClick={onClose}><X size={20} /></button>

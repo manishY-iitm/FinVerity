@@ -321,9 +321,9 @@ export default function App() {
 
             {page === 'bank' && (
               <>
-                <section className="dashboard-panel list-panel">
-                  <header className="panel-heading"><div><h2>Statement and invoice register</h2><p>Use files that cover the same reconciliation period.</p></div></header>
-                  <UploadForm {...upload} />
+                <section className="dashboard-panel workspace-workbench" aria-labelledby="bank-upload-title">
+                  <header className="panel-heading"><div><h2 id="bank-upload-title">Upload reconciliation files</h2><p>Use files that cover the same reconciliation period.</p></div></header>
+                  <UploadForm {...upload} workspace />
                 </section>
                 {batch && <SourceDocuments title="Bank statement sources" documents={batch.documents.filter(({ doc_type }) => doc_type === 'BANK_STATEMENT')} />}
               </>

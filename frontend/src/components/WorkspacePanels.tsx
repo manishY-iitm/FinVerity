@@ -103,7 +103,7 @@ export function RunHistory({
 
 export function SourceDocuments({ documents, title }: { documents: DocumentRecord[]; title: string }) {
   return (
-    <section className="dashboard-panel list-panel">
+    <section className="dashboard-panel list-panel workspace-workbench">
       <header className="panel-heading"><h2>{title}</h2></header>
       {documents.length ? (
         <ul className="document-list">

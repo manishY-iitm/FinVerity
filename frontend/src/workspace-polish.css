@@ -169,6 +169,109 @@
 }
 
 @media (761px <= width <= 940px) {
-  .workspace-header[data-page="reports"] .workspace-crumb > :is(span, svg),
-  .workspace-header[data-page="reports"] :is(.header-search, .header-new) span { display: none; }
+  .workspace-header .workspace-crumb > :is(span, svg),
+  .workspace-header :is(.header-search, .header-new) span { display: none; }
+}
+
+.bank-upload-workspace, .audit-workspace, .settings-workspace { align-items: stretch; }
+.bank-upload-workspace { grid-template-columns: minmax(0, 1fr) minmax(0, .78fr); }
+.bank-upload-sources, .audit-sources, .settings-preferences { min-width: 0; padding: 14px 8px; }
+.bank-upload-sources { display: grid; align-content: start; gap: 9px; }
+:is(.bank-upload-workspace, .audit-workspace, .settings-workspace) h3 {
+  font-size: 17px; font-weight: 650; letter-spacing: -.025em;
+}
+.bank-upload-sources {
+  --ink: #29241d; --muted: #615549; --lift: #fbf8f2;
+  --border: #b9a99a; --border-subtle: #d8cbbf; --accent: #914727;
+  --accent-dark: #80391d; --accent-soft: #efdfce; color-scheme: light;
+}
+.bank-upload-sources .upload-dropzone {
+  min-height: 70px; border-radius: 14px; padding: 10px; gap: 10px;
+}
+.bank-upload-sources .upload-dropzone:is(:hover, [data-dragging="true"]):not([data-disabled="true"]) {
+  background: #f4e6d8;
+}
+.bank-upload-sources .upload-dropzone[data-selected="true"] { border-style: solid; border-color: #a66e4d; }
+.upload-dropzone[data-disabled="true"] { cursor: default; }
+.bank-upload-sources .browse-label {
+  display: inline-block; min-width: max-content; padding: 4px 8px;
+  border: 1px solid var(--border-subtle); border-radius: 99px; background: #fff9f1; color: var(--accent-dark);
+}
+.bank-upload-sources .file-icon { border-radius: 50%; }
+.bank-upload-sources .upload-formats { margin-top: 2px; }
+.bank-upload-details {
+  --fill-accent: #ffb183; --on-accent: #21170e; --accent: #ffb183;
+  --attention: #ffd5b6; color-scheme: dark; padding: 17px;
+}
+.bank-upload-details .upload-run-name input { width: 100%; min-height: 40px; background: var(--lift); }
+.bank-upload-details .upload-run-name input::placeholder { color: var(--muted); }
+.bank-upload-details .upload-actions { justify-content: flex-start; }
+.bank-upload-details .primary-button:disabled { opacity: 1; background: var(--lift); color: var(--muted); border-color: var(--border); }
+.upload-readiness {
+  display: flex; align-items: center; gap: 6px; margin-top: 5px; color: var(--muted); font-size: 13px;
+}
+.upload-readiness[data-ready="true"] { color: var(--accent-dark); }
+.upload-error { margin-top: 12px; }
+@media (max-width: 680px) {
+  .bank-upload-workspace { grid-template-columns: minmax(0, 1fr); }
+}
+
+.audit-sources h3, .audit-trail-heading, .audit-trail-heading h3 { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.audit-sources h3 svg { color: #854123; }
+.audit-sources li { border-top: 1px solid #ded4c8; padding: 10px 0; overflow-wrap: anywhere; }
+.audit-sources ul { margin-top: 8px; }
+.audit-sources strong { font-size: 13px; font-weight: 650; }
+.audit-sources li p, .audit-source-note { font-size: 12px; color: #685b4e; margin-top: 3px; }
+.audit-sources details { margin-top: 5px; font-size: 12px; }
+.audit-sources summary { color: #80391d; cursor: pointer; }
+.audit-sources code { display: block; margin-top: 4px; }
+.audit-trail-heading { justify-content: space-between; }
+.audit-trail-heading h3 svg { color: var(--accent-dark); }
+.audit-trail-heading > span {
+  padding: 3px 8px; border: 1px solid var(--border); border-radius: 99px;
+  background: var(--lift); color: var(--muted); font-size: 11px;
+}
+.audit-events, .audit-empty { margin-top: 10px; }
+.audit-events { max-height: 440px; overflow: auto; overscroll-behavior: contain; }
+.audit-events li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 4px 10px;
+  border-top: 1px solid var(--border-subtle); padding: 9px 0;
+}
+.audit-events li > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
+.audit-events strong { color: var(--accent-dark); font-size: 13px; font-weight: 650; text-transform: capitalize; }
+.audit-events strong[data-action="REJECTED"] { color: #ffadb4; }
+.audit-events :is(time, span) { color: var(--muted); font-size: 11px; }
+.audit-events :is(p, span) { overflow-wrap: anywhere; min-width: 0; }
+.audit-events p { grid-column: 1 / -1; font-size: 12px; }
+
+.settings-workspace .theme-choices { flex-wrap: wrap; margin-top: 12px; }
+.settings-workspace .theme-choices .dashboard-button {
+  --border: #cdbfb1; gap: 8px; border-radius: 99px; background: #fff9f1; color: #332921;
+}
+.settings-workspace .theme-choices button:hover { background: #eaddce; }
+.settings-workspace .theme-choices button[aria-pressed="true"] { background: #342820; color: #ffc49f; }
+.settings-workspace .settings-endpoint {
+  margin: 6px 0 11px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere;
+}
+
+@media (min-width: 761px) {
+  .workspace-sidebar .workspace-navigation { gap: 24px; }
+  .workspace-sidebar .nav-group a { border-radius: 11px; }
+  .workspace-sidebar .nav-group a[aria-current="page"] { box-shadow: inset 2px 0 var(--accent); }
+  .workspace-header :is(.dashboard-button, .header-period select) { border-radius: 99px; }
+  .dashboard-main { gap: 19px; }
+  .dashboard-main .page-heading { padding-bottom: 8px; }
+  .dashboard-main .page-heading h1 { font-size: clamp(34px, 3.5vw, 49px); }
+  .dashboard-main .page-heading p { margin-top: 5px; }
+  .dashboard-main .dashboard-button, .workspace-workbench .allocation-tabs button { border-radius: 99px; }
+  .dashboard-main .enterprise-controls :is(input, select), .dashboard-main .run-context select { border-radius: 99px; }
+  .dashboard-main .run-context { border-radius: 15px; padding-block: 10px; background: var(--surface); }
+  .workspace-workbench > .panel-heading, .invoice-workspace > .panel-heading { padding: 19px 20px 15px; }
+  .workspace-workbench > .panel-heading h2, .invoice-workspace > .panel-heading h2 { font-size: 19px; }
+  .workspace-workbench .workspace-record, .invoice-workspace .workspace-record { min-height: 59px; }
+  .workspace-record[aria-pressed="true"] .workspace-record-icon { background: #ffb183; color: #382316; }
+  .workspace-shell .dashboard-panel :is(.workspace-table, .allocation-table) th { letter-spacing: .03em; }
+  .dashboard-main :is(.workspace-empty, .workspace-loading, .list-panel) { border-radius: 19px; }
+  .workspace-search-dialog, .upload-dialog-panel { border-radius: 22px; }
+  .upload-dialog-panel .upload-dropzone { border-radius: 14px; }
 }

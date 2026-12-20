@@ -103,7 +103,7 @@ export function Header({ page, health, onRefresh, onSearch, period, onPeriod, on
   }, [menuOpen]);
 
   return (
-    <header className="workspace-header" data-page={page}>
+    <header className="workspace-header">
       <div className="mobile-brand">
         <button
           type="button"
