@@ -63,4 +63,6 @@
 
 - [x] Balanced workspace colors with slate, sand and muted accents. Verified desktop background motion, reduced motion and both themes on all nine routes.
 
+- [x] Redesigned the landing page with a kinetic FinVerity wordmark, ember particles and a reversible sample invoice. Verified motion controls, keyboard interaction, workspace links, lint, tests and build.
+
 ## BLOCKERS / CONTRACT REQUESTS

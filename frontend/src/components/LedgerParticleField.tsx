@@ -13,7 +13,7 @@ interface Particle {
 
 const origins: Record<LedgerScene, number> = { all: 0, matched: 1, review: 2 };
 const colors = [
-  ['#d68a69', '#ffd7ba', '#ffb282', '#ffd1ae'],
+  ['#ff4410', '#ff8a36', '#ff4b19', '#ffd1ae'],
   ['#e2956d', '#fff2dd', '#fbb883', '#ffe4c7'],
   ['#ea7850', '#ffd4bd', '#ff8e59', '#fff0d6'],
 ];
@@ -65,7 +65,7 @@ export function LedgerParticleField({ scene, paused, pulse }: { scene: LedgerSce
       if (!context) return;
       context.clearRect(0, 0, width, height);
       const mobile = width < 700;
-      const centerX = width * (mobile ? 0.62 : 0.71);
+      const centerX = width * 0.5;
       const centerY = height * (mobile ? 0.56 : 0.48) + scroll * height * 0.11;
       const scale = Math.min(width * (mobile ? 0.74 : 0.45), height * 0.69);
       const palette = colors[Math.round(stage)];
@@ -209,7 +209,7 @@ export function LedgerParticleField({ scene, paused, pulse }: { scene: LedgerSce
     };
     sendPulse.current = () => {
       if (locked || reduced.matches) return;
-      pointer.x = pointer.targetX = width < 700 ? 0.62 : 0.71;
+      pointer.x = pointer.targetX = 0.5;
       pointer.y = pointer.targetY = 0.49;
       impulse = 0;
     };

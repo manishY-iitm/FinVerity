@@ -1,16 +1,10 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowDownRight, ArrowRight, Check, FileText, Landmark, Pause, Play, ShieldCheck, Waves } from 'lucide-react';
+import { ArrowDown, ArrowDownRight, RotateCw, ArrowRight, Check, FileText, Landmark, Pause, Play, ShieldCheck, Waves } from 'lucide-react';
 import { LedgerParticleField, type LedgerScene } from './LedgerParticleField';
-import ledgerFold from '../assets/ledger-fold.webp';
+import '@fontsource/anton/latin-400.css';
 import '@fontsource-variable/newsreader/wght.css';
 import '@fontsource-variable/newsreader/wght-italic.css';
 import './welcome.css';
-
-const scenes: { key: LedgerScene; label: string; description: string }[] = [
-  { key: 'all', label: 'All records', description: 'Start with invoices and bank credits in one run.' },
-  { key: 'matched', label: 'Confirmed matches', description: 'See which payments have been allocated to an invoice.' },
-  { key: 'review', label: 'Needs review', description: 'Bring short payments and unresolved credits into focus.' },
-];
 
 const workflow = [
   {
@@ -50,9 +44,10 @@ function scrollToWorkflow() {
 
 export function Welcome() {
   const [active, setActive] = useState(0);
-  const [scene, setScene] = useState<LedgerScene>('all');
+  const scene: LedgerScene = active === 0 ? 'all' : active === 1 ? 'review' : 'matched';
   const [paused, setPaused] = useState(false);
   const [pulse, setPulse] = useState(0);
+  const [flipped, setFlipped] = useState(false);
   const step = workflow[active];
 
   return (
@@ -68,54 +63,40 @@ export function Welcome() {
       <main className="editorial-main">
         <section className="editorial-hero" aria-labelledby="page-title">
           <LedgerParticleField scene={scene} paused={paused} pulse={pulse} />
-          <div className="editorial-hero-inner">
-            <div className="editorial-hero-copy">
-              <p className="editorial-kicker">Invoice &amp; payment reconciliation</p>
-              <h1 id="page-title" tabIndex={-1}>Make the<br /><em>books agree.</em></h1>
-              <p className="editorial-summary">Match invoices to bank payments. See what’s missing, find the evidence, and follow up with confidence.</p>
-              <div className="editorial-hero-actions">
-                <a className="editorial-button" href="#bank">Start reconciliation <ArrowRight size={17} aria-hidden="true" /></a>
-                <button className="editorial-text-button" type="button" onClick={scrollToWorkflow}>See how it works <ArrowDown size={16} aria-hidden="true" /></button>
-              </div>
+          <div className="editorial-hero-inner" data-paused={paused}>
+            <div className="kinetic-brand" aria-hidden="true"
+              onPointerMove={event => {
+                if (paused || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+                const box = event.currentTarget.getBoundingClientRect();
+                const position = (event.clientX - box.left) / box.width;
+                Array.from(event.currentTarget.children).forEach((letter, index) => {
+                  const distance = Math.abs((index + 0.5) / 9 - position);
+                  (letter as HTMLElement).style.setProperty('--pull', String(Math.max(0, 1 - distance * 4)));
+                });
+              }}
+              onPointerLeave={event => Array.from(event.currentTarget.children).forEach(letter => letter.removeAttribute('style'))}>
+              {'FINVERITY'.split('').map((letter, index) => <span key={index}>{letter}</span>)}
             </div>
+            <h1 id="page-title" tabIndex={-1}>Every payment, accounted for.</h1>
+            <p>Match invoices to bank credits, investigate gaps and draft follow-ups.</p>
+            <a className="editorial-button" href="#bank">Start reconciliation <ArrowRight size={17} aria-hidden="true" /></a>
           </div>
           <div className="editorial-hero-note">
-            <div className="editorial-scenes">
-              <div role="group" aria-label="Explore reconciliation records">
-                {scenes.map(({ key, label }) => (
-                  <button key={key} className="editorial-scene-button" type="button" onClick={() => setScene(key)} aria-pressed={scene === key}>
-                    <span className="editorial-scene-dot" aria-hidden="true" />{label}
-                  </button>
-                ))}
-              </div>
-              <p role="status">{scenes.find(({ key }) => scene === key)?.description}</p>
-            </div>
+            <button className="editorial-text-button" type="button" onClick={scrollToWorkflow}><ArrowDown size={16} /> Explore the workflow</button>
             <div className="editorial-motion-actions">
-              <button type="button" className="editorial-motion-toggle editorial-pulse" disabled={paused} onClick={() => setPulse((current) => current + 1)}><Waves size={16} aria-hidden="true" /> Send a ripple</button>
-              <button type="button" className="editorial-motion-toggle" onClick={() => setPaused(!paused)}>
+              <button type="button" className="editorial-motion-toggle" title="Send a ripple" aria-label="Send a ripple" disabled={paused} onClick={() => setPulse((current) => current + 1)}><Waves size={16} aria-hidden="true" /></button>
+              <button type="button" className="editorial-motion-toggle" aria-label={paused ? 'Play motion' : 'Pause motion'} onClick={() => setPaused(!paused)}>
                 {paused ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}
-                {paused ? 'Play motion' : 'Pause motion'}
               </button>
             </div>
           </div>
         </section>
 
-        <section className="editorial-intro" aria-labelledby="editorial-intro-heading">
-          <div>
-            <p className="editorial-kicker">The reconciliation workflow</p>
-            <h2 id="editorial-intro-heading">Every payment has a paper trail.</h2>
-            <p>FinVerity connects the records and shows where they agree, where they don’t, and what needs a human decision.</p>
-          </div>
-          <figure className="editorial-art">
-            <img src={ledgerFold} alt="Interwoven ivory and rust-orange ledger sheets folded into a ribbon" width="1200" height="1200" loading="lazy" decoding="async" />
-          </figure>
-        </section>
-
         <section id="landing-workflow" className="editorial-workflow" tabIndex={-1} aria-label="Explore the workflow">
           <div className="editorial-workflow-inner">
-            <div className="editorial-step-nav" aria-label="Choose a workflow step">
+            <div className="editorial-step-nav" role="group" aria-label="Choose a workflow step">
               {workflow.map(({ label }, index) => (
-                <button key={label} type="button" aria-pressed={index === active} aria-controls="editorial-step" onClick={() => setActive(index)}>
+                <button key={label} type="button" aria-pressed={index === active} aria-controls="editorial-step" onClick={() => { setActive(index); setFlipped(index !== 0); }}>
                   <span>{label}</span><ArrowDownRight size={17} aria-hidden="true" />
                 </button>
               ))}
@@ -126,18 +107,28 @@ export function Welcome() {
                 <p>{step.description}</p>
                 <a className="editorial-text-button" href={step.href}>{step.action} <ArrowRight size={17} aria-hidden="true" /></a>
               </div>
-              <article className="editorial-proof" aria-label="Illustrative reconciliation record">
-                <div className="editorial-proof-sources"><FileText size={17} aria-hidden="true" /><span /><Landmark size={18} aria-hidden="true" /></div>
-                <p className="editorial-kicker">Illustrative record</p>
-                <h3>{active === 0 && <Check size={20} aria-hidden="true" />}{step.example}</h3>
-                <dl>{step.entries.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-              </article>
+              <button className="proof-flip" type="button" aria-pressed={flipped} onClick={() => setFlipped(!flipped)}>
+                <span className="proof-ticket">
+                  <span className="proof-face" aria-hidden={flipped}>
+                    <FileText size={32} /><small>Illustrative invoice</small>
+                    <strong>₹28,000</strong><span>INV-1042</span>
+                  </span>
+                  <span className="proof-face proof-back" aria-hidden={!flipped}>
+                    <Landmark size={28} /><small>Illustrative record</small>
+                    <b>{active === 0 && <Check size={17} />}{step.example}</b>
+                    {step.entries.map(([label, value]) => (
+                      <span className="proof-line" key={label}><span>{label}</span><span>{value}</span></span>
+                    ))}
+                  </span>
+                </span>
+                <span className="proof-hint"><RotateCw size={15} /> {flipped ? 'Show invoice' : active === 2 ? 'Show draft' : 'Show payment'}</span>
+              </button>
             </div>
           </div>
         </section>
 
         <section className="editorial-closing" aria-labelledby="editorial-closing-heading">
-          <h2 id="editorial-closing-heading">Start with the records you already have.</h2>
+          <h2 id="editorial-closing-heading">Ready to reconcile?</h2>
           <a className="editorial-button" href="#bank">Start reconciliation <ArrowRight size={17} aria-hidden="true" /></a>
         </section>
       </main>
