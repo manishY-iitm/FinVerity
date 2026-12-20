@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowDownRight, RotateCw, ArrowRight, Check, FileText, Landmark, Pause, Play, ShieldCheck, Waves } from 'lucide-react';
+import { ArrowDown, ArrowDownRight, RotateCw, ArrowRight, ArrowUpRight, Check, FileText, Landmark, Pause, Play, ShieldCheck, Waves } from 'lucide-react';
 import { LedgerParticleField, type LedgerScene } from './LedgerParticleField';
 import '@fontsource/anton/latin-400.css';
 import '@fontsource-variable/newsreader/wght.css';
 import '@fontsource-variable/newsreader/wght-italic.css';
+import footerCoins from '../assets/footer-coins.webp';
 import './welcome.css';
+
+const projectUrl = 'https://github.com/manishY-iitm/FinVerity';
 
 const workflow = [
   {
@@ -156,14 +159,44 @@ export function Welcome({ onStart }: { onStart: () => void }) {
           </div>
         </section>
 
-        <section className="editorial-closing" aria-labelledby="editorial-closing-heading">
+      </main>
+      <footer className="editorial-footer" data-paused={paused} aria-labelledby="editorial-closing-heading">
+        <img className="editorial-footer-art" src={footerCoins} alt="" loading="lazy" decoding="async" />
+        <div className="editorial-closing">
           <h2 id="editorial-closing-heading">Ready to reconcile?</h2>
           <a className="editorial-button" href="#bank" onClick={startReconciliation}>Start reconciliation <ArrowRight size={17} aria-hidden="true" /></a>
-        </section>
-      </main>
-      <footer className="editorial-footer">
-        <a className="editorial-brand" href="#welcome"><ShieldCheck size={21} strokeWidth={1.6} aria-hidden="true" /> FinVerity</a>
-        <a className="editorial-text-button" href="#overview">Open workspace <ArrowRight size={16} aria-hidden="true" /></a>
+        </div>
+        <div className="editorial-footer-wordmark" role="img" aria-label="FinVerity">
+          <ShieldCheck strokeWidth={1.4} aria-hidden="true" />
+          <span aria-hidden="true">FINVERITY</span>
+        </div>
+        <div className="editorial-footer-details">
+          <nav className="editorial-footer-nav" aria-label="Footer">
+            <div>
+              <h3>Product</h3>
+              <ul>
+                <li><a href="#overview">Open workspace</a></li>
+                <li><a href="#reconciliation">Payment reconciliation</a></li>
+                <li><a href="#reports">Reports &amp; analytics</a></li>
+              </ul>
+            </div>
+            <div>
+              <h3>Resources</h3>
+              <ul>
+                <li><button type="button" onClick={() => scrollToWorkflow(paused)}>How it works</button></li>
+                <li><a href={projectUrl}>GitHub repository <ArrowUpRight size={14} aria-hidden="true" /></a></li>
+              </ul>
+            </div>
+            <div>
+              <h3>Contact</h3>
+              <ul>
+                <li><a href={`${projectUrl}/issues`}>Get help on GitHub <ArrowUpRight size={14} aria-hidden="true" /></a></li>
+                <li><a href={`${projectUrl}/issues/new`}>Report an issue <ArrowUpRight size={14} aria-hidden="true" /></a></li>
+              </ul>
+            </div>
+          </nav>
+          <p className="editorial-footer-copyright">© {new Date().getFullYear()} FinVerity</p>
+        </div>
       </footer>
     </div>
   );

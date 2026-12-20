@@ -99,6 +99,12 @@
 
 - [x] Replaced the uploaded-files badge with plain run metadata and reduced the live header status to an icon. Verified the offline label and connection retry.
 
+- [x] Added a cinematic landing footer with original copper coin artwork and tested the workspace and onboarding links, mobile layout, and accessibility.
+
+- [x] Added Product, Resources, and Contact links to the landing footer. GitHub Issues is the public support channel. Verified footer links and responsive accessibility.
+
+- [x] Added subtle footer coin parallax tied to scrolling and the landing motion controls. Verified reverse scrolling, pause, reduced motion, and mobile fit.
+
 ## BLOCKERS / CONTRACT REQUESTS
 
 - Codex: New source preview and correction, period rollover, import mapping, assignment, report and pilot sign-in screens await frontend ownership approval or contributor wiring. The API is ready to integrate. Source page locations are available for confidently identified PDF text pages. Scanned-page coordinates still require the document intelligence pipeline.
