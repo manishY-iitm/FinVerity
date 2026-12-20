@@ -36,10 +36,10 @@ const workflow = [
   },
 ];
 
-function scrollToWorkflow() {
+function scrollToWorkflow(paused: boolean) {
   const section = document.getElementById('landing-workflow');
   section?.focus({ preventScroll: true });
-  section?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  section?.scrollIntoView({ behavior: paused || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
 }
 
 export function Welcome() {
@@ -56,14 +56,14 @@ export function Welcome() {
         <a className="editorial-brand" href="#welcome" aria-label="FinVerity home">
           <ShieldCheck size={24} strokeWidth={1.6} aria-hidden="true" /> FinVerity
         </a>
-        <button className="editorial-header-link" type="button" onClick={scrollToWorkflow}>How it works</button>
+        <button className="editorial-header-link" type="button" onClick={() => scrollToWorkflow(paused)}>How it works</button>
         <a className="editorial-workspace" href="#overview">Open workspace <ArrowDownRight size={17} aria-hidden="true" /></a>
       </header>
 
-      <main className="editorial-main">
+      <main className="editorial-main" data-paused={paused}>
         <section className="editorial-hero" aria-labelledby="page-title">
           <LedgerParticleField scene={scene} paused={paused} pulse={pulse} />
-          <div className="editorial-hero-inner" data-paused={paused}>
+          <div className="editorial-hero-inner">
             <div className="kinetic-brand" aria-hidden="true"
               onPointerMove={event => {
                 if (paused || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -82,7 +82,7 @@ export function Welcome() {
             <a className="editorial-button" href="#bank">Start reconciliation <ArrowRight size={17} aria-hidden="true" /></a>
           </div>
           <div className="editorial-hero-note">
-            <button className="editorial-text-button" type="button" onClick={scrollToWorkflow}><ArrowDown size={16} /> Explore the workflow</button>
+            <button className="editorial-text-button" type="button" onClick={() => scrollToWorkflow(paused)}><ArrowDown size={16} /> Explore the workflow</button>
             <div className="editorial-motion-actions">
               <button type="button" className="editorial-motion-toggle" title="Send a ripple" aria-label="Send a ripple" disabled={paused} onClick={() => setPulse((current) => current + 1)}><Waves size={16} aria-hidden="true" /></button>
               <button type="button" className="editorial-motion-toggle" aria-label={paused ? 'Play motion' : 'Pause motion'} onClick={() => setPaused(!paused)}>

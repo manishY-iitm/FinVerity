@@ -46,6 +46,7 @@ export function LedgerParticleField({ scene, paused, pulse }: { scene: LedgerSce
     const hero = canvas?.parentElement;
     if (!canvas || !context || !hero) return;
 
+    const main = hero.closest('main');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let width = 1;
     let height = 1;
@@ -179,7 +180,7 @@ export function LedgerParticleField({ scene, paused, pulse }: { scene: LedgerSce
       if (locked || reduced.matches || !hero) return;
       const rect = hero.getBoundingClientRect();
       pointer.targetX = (event.clientX - rect.left) / width;
-      pointer.targetY = (event.clientY - rect.top) / height;
+      pointer.targetY = (event.clientY - rect.top) / height - scroll * 0.68;
       pointer.targetPressure = 1;
     }
 
@@ -194,17 +195,21 @@ export function LedgerParticleField({ scene, paused, pulse }: { scene: LedgerSce
 
     function onLeave() { pointer.targetPressure = 0; }
     function onScroll() {
-      if (locked || reduced.matches || !visible || !hero) return;
-      scroll = Math.min(1, Math.max(0, -hero.getBoundingClientRect().top / height));
+      if (!hero || !main) return;
+      const distance = window.innerHeight - hero.getBoundingClientRect().bottom;
+      const progress = Math.max(0, Math.min(1, distance / window.innerHeight));
+      scroll = locked || reduced.matches ? 0 : progress * progress * (3 - 2 * progress);
+      main.style.setProperty('--handoff', String(scroll));
     }
     const visibility = new IntersectionObserver(([entry]) => { visible = Boolean(entry?.isIntersecting); sync(); });
     const dimensions = new ResizeObserver(resize);
-    const preferenceChanged = () => sync(true);
+    const preferenceChanged = () => { onScroll(); sync(true); };
     const visibilityChanged = () => sync();
 
     setScene.current = (selected, stopped) => {
       target = origins[selected];
       locked = stopped;
+      onScroll();
       sync(true);
     };
     sendPulse.current = () => {
@@ -214,7 +219,9 @@ export function LedgerParticleField({ scene, paused, pulse }: { scene: LedgerSce
       impulse = 0;
     };
     resize();
-    visibility.observe(hero);
+    onScroll();
+    visibility.observe(canvas);
+    window.addEventListener('resize', onScroll);
     dimensions.observe(hero);
     hero.addEventListener('pointermove', onPointer, { passive: true });
     hero.addEventListener('pointerdown', onPress, { passive: true });
@@ -233,6 +240,7 @@ export function LedgerParticleField({ scene, paused, pulse }: { scene: LedgerSce
       hero.removeEventListener('pointerleave', onLeave);
       hero.removeEventListener('pointercancel', onLeave);
       window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
       document.removeEventListener('visibilitychange', visibilityChanged);
       reduced.removeEventListener('change', preferenceChanged);
     };

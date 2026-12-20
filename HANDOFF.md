@@ -69,4 +69,6 @@
 
 - [x] Restored the original black and orange landing page and applied its palette to the workspace. Dark is the default with a saved light option. Checked all nine routes and the landing page in both settings.
 
+- [x] Linked landing hero and workflow with scroll-driven particles, glow and invoice motion. Checked reverse scrolling, keyboard navigation, pause and reduced motion.
+
 ## BLOCKERS / CONTRACT REQUESTS
