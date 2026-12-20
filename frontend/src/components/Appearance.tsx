@@ -3,12 +3,15 @@ import { ArrowUpRight, Moon, Sun } from 'lucide-react';
 export type Theme = 'dark' | 'light';
 
 export function readTheme(): Theme {
-  try { return localStorage.getItem('finverity-theme') === 'light' ? 'light' : 'dark'; }
-  catch { return 'dark'; }
+  try { return localStorage.getItem('finverity-theme') === 'dark' ? 'dark' : 'light'; }
+  catch { return 'light'; }
 }
 
 export function applyTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme;
+}
+
+function saveTheme(theme: Theme) {
   try { localStorage.setItem('finverity-theme', theme); } catch { /* Preference stays in memory. */ }
 }
 
@@ -22,8 +25,8 @@ export function Appearance({ theme, onTheme, api }: { theme: Theme; onTheme: (th
         <div className="settings-preferences">
           <h3>Color theme</h3>
           <div className="theme-choices" role="group" aria-label="Color theme">
-            <button type="button" className="dashboard-button" aria-pressed={theme === 'dark'} onClick={() => onTheme('dark')}><Moon size={17} aria-hidden="true" /> Dark</button>
-            <button type="button" className="dashboard-button" aria-pressed={theme === 'light'} onClick={() => onTheme('light')}><Sun size={17} aria-hidden="true" /> Light</button>
+            <button type="button" className="dashboard-button" aria-pressed={theme === 'dark'} onClick={() => { saveTheme('dark'); onTheme('dark'); }}><Moon size={17} aria-hidden="true" /> Dark</button>
+            <button type="button" className="dashboard-button" aria-pressed={theme === 'light'} onClick={() => { saveTheme('light'); onTheme('light'); }}><Sun size={17} aria-hidden="true" /> Light</button>
           </div>
         </div>
         <section className="workspace-inline-evidence" aria-labelledby="settings-connection">

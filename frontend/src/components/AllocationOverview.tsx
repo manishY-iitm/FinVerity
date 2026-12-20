@@ -2,11 +2,12 @@ import { useRef, useState } from 'react';
 import { ArrowRight, Banknote, CircleAlert, Layers3 } from 'lucide-react';
 import { allocationOverview } from '../lib/overview';
 import { discrepancyDetails, ledgerTotals, paiseToINR } from '../lib/allocation';
-import type { AllocationLedger } from '../types/allocation';
+import { PaymentOverview } from './PaymentOverview';
+import type { AllocationLedger, ParsedRecords } from '../types/allocation';
 import { revealWorkspaceDetail, WorkspaceRecord } from './WorkspaceSplit';
 
-export function AllocationOverview({ ledger }: { ledger: AllocationLedger }) {
-  const [active, setActive] = useState('cash');
+export function AllocationOverview({ ledger, records }: { ledger: AllocationLedger; records: ParsedRecords }) {
+  const [active, setActive] = useState('review');
   const evidence = useRef<HTMLElement>(null);
   const totals = ledgerTotals(ledger);
   const operational = allocationOverview(ledger);
@@ -26,17 +27,7 @@ export function AllocationOverview({ ledger }: { ledger: AllocationLedger }) {
 
   return (
     <>
-      <div className="workspace-summary" aria-label="Allocation ledger totals">
-        <section className="workspace-summary-primary">
-          <p>Open invoice balance</p><strong>{paiseToINR(totals.open)}</strong>
-          <small>{ledger.invoices.filter(({ remaining_paise }) => remaining_paise > 0).length} invoices with a balance</small>
-        </section>
-        <dl className="workspace-summary-secondary">
-          <div><dt>Total invoiced</dt><dd>{paiseToINR(totals.invoiced)}</dd></div>
-          <div><dt>Bank credits</dt><dd>{paiseToINR(totals.received)}</dd></div>
-          <div><dt>Confirmed cash</dt><dd>{paiseToINR(totals.confirmed)}</dd></div>
-        </dl>
-      </div>
+      <PaymentOverview ledger={ledger} records={records} totals={totals} cashShare={cashShare} pending={pending} />
 
       <section className="dashboard-panel workspace-workbench" aria-labelledby="run-overview-title">
         <header className="panel-heading"><div><h2 id="run-overview-title">Run overview</h2><p>Confirmed cash, pending reviews, and priority discrepancies.</p></div></header>

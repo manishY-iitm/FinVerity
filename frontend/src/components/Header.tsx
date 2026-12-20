@@ -69,6 +69,11 @@ export function WorkspaceSidebar({ page }: { page: WorkspacePage }) {
     <aside className="workspace-sidebar">
       <Brand />
       <WorkspaceLinks page={page} />
+      <a className="sidebar-upload" href="#bank">
+        <Landmark size={20} aria-hidden="true" />
+        <strong>Reconcile payments</strong>
+        <span>Upload statements <ChevronRight size={14} aria-hidden="true" /></span>
+      </a>
     </aside>
   );
 }
@@ -124,7 +129,7 @@ export function Header({ page, health, onRefresh, onSearch, period, onPeriod, on
         <strong>{pageNames.get(page)}</strong>
       </div>
       <div className="header-actions">
-        <button type="button" className="dashboard-button header-search" onClick={onSearch} aria-label="Search workspace"><Search size={16} /><span>Search</span></button>
+        <button type="button" className="dashboard-button header-search" onClick={onSearch} aria-label="Search workspace"><Search size={16} /><span>Search workspace</span><kbd>Ctrl K</kbd></button>
         <label className="header-period"><span className="sr-only">Saved run date range</span>
           <select value={period} onChange={(event) => onPeriod(event.target.value as RunPeriod)} title="Filter saved runs and payment comparisons">
             <option value="all">All run dates</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last year</option>

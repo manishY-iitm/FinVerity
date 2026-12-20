@@ -6,6 +6,7 @@ import '@fontsource-variable/geist';
 import './index.css';
 import './theme.css';
 import './workspace-polish.css';
+import './sage.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

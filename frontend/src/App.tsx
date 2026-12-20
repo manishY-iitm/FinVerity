@@ -57,6 +57,13 @@ export default function App() {
   useEffect(() => { applyTheme(theme); }, [theme]);
   const frame = useRef<HTMLDivElement>(null);
 
+  const openedLatest = useRef(false);
+  useEffect(() => {
+    if (openedLatest.current || page !== 'overview' || batch || operation || !runs.length || uploadOpen) return;
+    openedLatest.current = true;
+    void workspace.selectRun(runs[0].run_id);
+  }, [page, batch, operation, runs, workspace, uploadOpen]);
+
   const currentRun = batch?.run;
   const allocation = useAllocationLedger(page === 'welcome' ? undefined : currentRun?.run_id, () => {
     workspace.setNotice('Settlement decision saved.');
@@ -222,7 +229,7 @@ export default function App() {
 
   return (
     <>
-      <div className="workspace-shell" ref={frame}>
+      <div className="workspace-shell" data-page={page} ref={frame}>
         <button className="workspace-skip" type="button" onClick={() => document.getElementById('page-title')?.focus()}>Skip to content</button>
         <WorkspaceSidebar page={page} />
         <div className="workspace-body">
@@ -295,7 +302,7 @@ export default function App() {
 
             {page === 'overview' && (
               <>
-                {blockedAllocation ?? (allocationData ? <AllocationOverview ledger={allocationData.ledger} /> : batch ? (
+                {blockedAllocation ?? (allocationData ? <AllocationOverview key={viewKey} ledger={allocationData.ledger} records={allocationData.records} /> : batch ? (
                   <>
                     <KpiCards summary={batch.summary} totalRows={batch.results.length} />
                     <BreakdownChart

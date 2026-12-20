@@ -59,4 +59,6 @@
 
 - [x] Restyled bank statement upload with the shared charcoal and peach split layout and file readiness status. Polished the desktop workspace, Audit, Settings, and landing actions. Verified the sample upload through the API and checked the desktop routes in Edge.
 
+- [x] Applied the ivory and sage workspace theme, added a dated payment chart and allocation gauge, and opened the latest saved run on Overview. Checked all nine desktop routes in light and dark themes.
+
 ## BLOCKERS / CONTRACT REQUESTS
