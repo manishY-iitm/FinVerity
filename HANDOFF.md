@@ -85,4 +85,6 @@
 
 - [x] Replaced the uploaded-files badge with plain run metadata and reduced the live header status to an icon. Verified the offline label and connection retry.
 
+- [x] Added a cinematic landing footer with original copper coin artwork and tested the workspace and onboarding links, mobile layout, and accessibility.
+
 ## BLOCKERS / CONTRACT REQUESTS
