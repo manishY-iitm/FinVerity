@@ -12,6 +12,11 @@
 
 ## Antigravity (Frontend)
 
-- [ ]
+- [x] Built complete FinVerity frontend in `frontend/` (React 18 + Vite 6 + TypeScript + Tailwind CSS v4 + `lucide-react` + `recharts`) using `VITE_API_URL=http://localhost:8000` (see `frontend/.env.example`). Start with `cd frontend && npm run dev` (port 5173).
+- [x] Clean light-mode fintech UI with `en-IN` rupee formatting (`₹12,45,000`), `tabular-nums`, sticky header with Live/Offline backend badge (`GET /health` with auto-poll & click-to-retry), **Load Demo Batch** (`POST /api/reconcile/demo`), and **Upload Files** drag-and-drop modal (`POST /api/reconcile` with `invoices_file` + `bank_file`, accepting JSON/CSV/PDF/PNG/JPEG/WebP).
+- [x] 4 KPI cards (Total Invoiced, Auto-Matched incl. TDS breakdown, Amount at Risk, Unpaid / Missing), interactive `recharts` status breakdown horizontal bar chart synced with clickable status filter pills, `45d+ MSME Alert` filter pill, search bar, and CSV-injection-safe **Export CSV** button.
+- [x] Sortable reconciliation ledger table with color-coded badges for all 8 statuses, `45d+ MSME Alert` badge when `days_overdue > 45`, null-safe handling (`buyer_name: null`, null bank fields), and `variance_amount` sign aligned to `expected - received`.
+- [x] Right-side Proof Drawer with `math_breakdown` table, plain-English explanation, copyable UTR/bank narration, and Follow-Up Generator (`polite | firm | msme_45day`, `en | hinglish`, `POST /api/followup`, Copy button, safe-URL **Open in WhatsApp** button).
+- [x] Verified clean `npm run build` (`tsc --noEmit && vite build`, 0 errors) and Indian rupee formatting output. Graceful offline/empty/loading/error states work cleanly when FastAPI isn't running.
 
 ## BLOCKERS / CONTRACT REQUESTS
