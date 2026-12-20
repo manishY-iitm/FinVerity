@@ -26,6 +26,13 @@
   --fill-accent: #ff4c1c;
   --on-accent: #110a06;
 }
+html:has(.workspace-shell), .workspace-sidebar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+:root[data-theme="light"] { --scroll-thumb: #9c7b6d; }
+:root[data-theme="dark"] { --scroll-thumb: #916957; }
+
 .workspace-shell .workspace-split {
   background: var(--surface);
   color: var(--ink);

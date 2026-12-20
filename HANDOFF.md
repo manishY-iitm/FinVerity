@@ -79,4 +79,6 @@
 
 - [x] Added a first-visit animated sample walkthrough to Start reconciliation. Verified automatic completion, skip, replay, reduced motion and repeat visits.
 
+- [x] Styled the workspace scrollbar and simplified the header connection indicator. Verified light and dark themes and connection retry.
+
 ## BLOCKERS / CONTRACT REQUESTS
