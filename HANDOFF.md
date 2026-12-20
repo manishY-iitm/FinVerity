@@ -87,4 +87,6 @@
 
 - [x] Added a cinematic landing footer with original copper coin artwork and tested the workspace and onboarding links, mobile layout, and accessibility.
 
+- [x] Added Product, Resources, and Contact links to the landing footer. GitHub Issues is the public support channel. Verified footer links and responsive accessibility.
+
 ## BLOCKERS / CONTRACT REQUESTS

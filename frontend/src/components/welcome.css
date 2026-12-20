@@ -176,15 +176,38 @@ html:has(.editorial-landing) { background: #090908; scrollbar-color: #645951 #09
   letter-spacing: -.015em;
 }
 .editorial-footer-wordmark svg { width: .77em; height: .77em; flex: none; }
-.editorial-footer-nav {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px 22px;
+.editorial-footer-details {
   border-top: 1px solid #fffaf247;
-  padding-top: 17px;
+  background: linear-gradient(180deg, transparent, #090908);
+}
+.editorial-footer-nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  gap: 24px 34px;
+  padding-block: 25px;
   font-size: 14px;
   color: #d6cec6;
+}
+.editorial-footer-nav h3 {
+  color: var(--paper);
+  font-size: 13px;
+  font-weight: 640;
+  margin-bottom: 7px;
+}
+.editorial-footer-nav :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  text-align: left;
+}
+.editorial-footer-nav :is(a, button):hover { color: #ff906a; text-decoration: underline; }
+.editorial-footer-nav svg { flex-shrink: 0; }
+.editorial-footer-copyright {
+  border-top: 1px solid #fffaf229;
+  padding-top: 16px;
+  color: #b8ada4;
+  font-size: 12px;
 }
 @media (max-width: 760px) {
   .editorial-header-link { display: none; }
@@ -194,7 +217,7 @@ html:has(.editorial-landing) { background: #090908; scrollbar-color: #645951 #09
   .editorial-hero { min-height: max(540px, calc(100svh - 70px)); }
   .editorial-step { grid-template-columns: minmax(0, 1fr); }
   .editorial-step-nav button { font-size: 13px; padding: 9px 12px; }
-  .editorial-hero-note, .editorial-footer-nav { font-size: 12px; }
+  .editorial-hero-note { font-size: 12px; }
   .editorial-footer { min-height: 540px; padding-top: 70px; }
   .editorial-footer-art { object-position: 68% center; }
   .editorial-footer::after {

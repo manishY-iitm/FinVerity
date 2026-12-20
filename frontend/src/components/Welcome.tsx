@@ -7,6 +7,8 @@ import '@fontsource-variable/newsreader/wght-italic.css';
 import footerCoins from '../assets/footer-coins.webp';
 import './welcome.css';
 
+const projectUrl = 'https://github.com/manishY-iitm/FinVerity';
+
 const workflow = [
   {
     label: 'Match payments',
@@ -168,10 +170,33 @@ export function Welcome({ onStart }: { onStart: () => void }) {
           <ShieldCheck strokeWidth={1.4} aria-hidden="true" />
           <span aria-hidden="true">FINVERITY</span>
         </div>
-        <nav className="editorial-footer-nav" aria-label="Footer">
-          <button className="editorial-text-button" type="button" onClick={() => scrollToWorkflow(paused)}>How it works</button>
-          <a className="editorial-text-button" href="#overview">Open workspace <ArrowUpRight size={16} aria-hidden="true" /></a>
-        </nav>
+        <div className="editorial-footer-details">
+          <nav className="editorial-footer-nav" aria-label="Footer">
+            <div>
+              <h3>Product</h3>
+              <ul>
+                <li><a href="#overview">Open workspace</a></li>
+                <li><a href="#reconciliation">Payment reconciliation</a></li>
+                <li><a href="#reports">Reports &amp; analytics</a></li>
+              </ul>
+            </div>
+            <div>
+              <h3>Resources</h3>
+              <ul>
+                <li><button type="button" onClick={() => scrollToWorkflow(paused)}>How it works</button></li>
+                <li><a href={projectUrl}>GitHub repository <ArrowUpRight size={14} aria-hidden="true" /></a></li>
+              </ul>
+            </div>
+            <div>
+              <h3>Contact</h3>
+              <ul>
+                <li><a href={`${projectUrl}/issues`}>Get help on GitHub <ArrowUpRight size={14} aria-hidden="true" /></a></li>
+                <li><a href={`${projectUrl}/issues/new`}>Report an issue <ArrowUpRight size={14} aria-hidden="true" /></a></li>
+              </ul>
+            </div>
+          </nav>
+          <p className="editorial-footer-copyright">© {new Date().getFullYear()} FinVerity</p>
+        </div>
       </footer>
     </div>
   );
