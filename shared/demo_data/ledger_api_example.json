@@ -1,0 +1,506 @@
+{
+  "request": {
+    "invoices_file": [
+      {
+        "invoice_id": "EXAMPLE-101",
+        "buyer_name": "Mayura Components LLP",
+        "invoice_date": "2026-10-06",
+        "due_date": "2026-11-05",
+        "taxable_amount": "1000.00",
+        "gst_amount": "180.00"
+      },
+      {
+        "invoice_id": "EXAMPLE-102",
+        "buyer_name": "Mayura Components LLP",
+        "invoice_date": "2026-10-06",
+        "due_date": "2026-11-05",
+        "taxable_amount": "2000.00",
+        "gst_amount": "360.00"
+      }
+    ],
+    "bank_file": [
+      {
+        "txn_id": "EX-T1",
+        "utr": "DEMOEX001",
+        "txn_date": "2026-12-20",
+        "amount": "1000.00",
+        "payer_name": "Mayura Components LLP",
+        "narration": "NEFT EXAMPLE-101 EXAMPLE-102"
+      },
+      {
+        "txn_id": "EX-T2",
+        "utr": "DEMOEX002",
+        "txn_date": "2026-12-20",
+        "amount": "2360.00",
+        "payer_name": "Mayura Components LLP",
+        "narration": "NEFT EXAMPLE-102"
+      }
+    ]
+  },
+  "create_run_response": {
+    "run": {
+      "run_id": "32c7b60e-afd7-458d-9e93-9d79522a056f",
+      "label": "invoices_file.json + bank_file.json",
+      "as_of_date": "2026-12-20",
+      "engine_version": "finverity-2.1",
+      "status": "COMPLETED",
+      "summary": {
+        "total_invoiced": 3540.0,
+        "total_received": 3360.0,
+        "auto_matched_count": 1,
+        "exception_count": 2,
+        "unpaid_count": 1,
+        "missing_invoice_count": 1,
+        "amount_at_risk": 1180.0,
+        "status_breakdown": {
+          "MATCHED": 1,
+          "LUMP_SUM_MATCHED": 0,
+          "LIKELY_TDS": 0,
+          "PROBABLE_MATCH_NAME_MISMATCH": 0,
+          "PARTIAL_PAYMENT": 0,
+          "SHORT_PAYMENT_DISPUTE": 0,
+          "UNPAID_OVERDUE": 1,
+          "MISSING_INVOICE": 1
+        }
+      },
+      "created_at": "2026-12-20T06:30:38.971585"
+    },
+    "summary": {
+      "total_invoiced": 3540.0,
+      "total_received": 3360.0,
+      "auto_matched_count": 1,
+      "exception_count": 2,
+      "unpaid_count": 1,
+      "missing_invoice_count": 1,
+      "amount_at_risk": 1180.0,
+      "status_breakdown": {
+        "MATCHED": 1,
+        "LUMP_SUM_MATCHED": 0,
+        "LIKELY_TDS": 0,
+        "PROBABLE_MATCH_NAME_MISMATCH": 0,
+        "PARTIAL_PAYMENT": 0,
+        "SHORT_PAYMENT_DISPUTE": 0,
+        "UNPAID_OVERDUE": 1,
+        "MISSING_INVOICE": 1
+      }
+    },
+    "documents": [
+      {
+        "id": "17648680-44ab-47f6-b8c0-d7ed936b7393",
+        "run_id": "32c7b60e-afd7-458d-9e93-9d79522a056f",
+        "doc_type": "INVOICE_FILE",
+        "original_name": "invoices_file.json",
+        "mime_type": "application/json",
+        "byte_size": 358,
+        "sha256": "50246843397fe647aa9ff98b95b23128b2f5d094d676e08557683c5039e63b60",
+        "page_count": null,
+        "parse_method": "json",
+        "status": "PARSED",
+        "diagnostics": {
+          "row_count": 2
+        },
+        "created_at": "2026-12-20T06:30:38.973357"
+      },
+      {
+        "id": "80447356-a6de-4d4c-a0ff-cadf7d98223b",
+        "run_id": "32c7b60e-afd7-458d-9e93-9d79522a056f",
+        "doc_type": "BANK_STATEMENT",
+        "original_name": "bank_file.json",
+        "mime_type": "application/json",
+        "byte_size": 332,
+        "sha256": "7776040f8cd7b5a3e44bd69b6d5bae14232cd2c2a8d6a5aab122bfb06ebbca5d",
+        "page_count": null,
+        "parse_method": "json",
+        "status": "PARSED",
+        "diagnostics": {
+          "row_count": 2
+        },
+        "created_at": "2026-12-20T06:30:38.975177"
+      }
+    ],
+    "results": [
+      {
+        "db_id": "11ef10d6-c298-473c-99f7-75c56a0d22eb",
+        "result_id": "txn:EX-T2",
+        "status": "MATCHED",
+        "review_state": "AUTO_APPROVED",
+        "confidence": 1.0,
+        "buyer_name": "Mayura Components LLP",
+        "gstin": null,
+        "invoice_ids": [
+          "EXAMPLE-102"
+        ],
+        "txn_id": "EX-T2",
+        "utr": "DEMOEX002",
+        "txn_date": "2026-12-20",
+        "narration": "NEFT EXAMPLE-102",
+        "taxable_amount": 2000.0,
+        "gst_amount": 360.0,
+        "amount_expected": 2360.0,
+        "amount_received": 2360.0,
+        "variance_amount": 0.0,
+        "days_overdue": 0,
+        "msme_45day_alert": false,
+        "reason_short": "Invoice reference and amount match",
+        "explanation": "The bank narration contains the invoice ID and the credit equals the invoice total.",
+        "math_breakdown": [
+          {
+            "label": "Taxable amount",
+            "amount": 2000.0
+          },
+          {
+            "label": "GST",
+            "amount": 360.0
+          },
+          {
+            "label": "Invoice total",
+            "amount": 2360.0
+          },
+          {
+            "label": "Bank credit received",
+            "amount": 2360.0
+          },
+          {
+            "label": "Unexplained balance",
+            "amount": 0.0
+          }
+        ],
+        "solver_used": "exact",
+        "evidence_json": {
+          "invoice_ids": [
+            "EXAMPLE-102"
+          ],
+          "txn_id": "EX-T2",
+          "utr": "DEMOEX002",
+          "narration": "NEFT EXAMPLE-102",
+          "solver": "exact",
+          "flags": []
+        },
+        "flags": []
+      },
+      {
+        "db_id": "4c98b817-55b0-4fbf-b4e0-91cec7f6ea7d",
+        "result_id": "invoice:EXAMPLE-101",
+        "status": "UNPAID_OVERDUE",
+        "review_state": "PENDING_REVIEW",
+        "confidence": 1.0,
+        "buyer_name": "Mayura Components LLP",
+        "gstin": null,
+        "invoice_ids": [
+          "EXAMPLE-101"
+        ],
+        "txn_id": null,
+        "utr": null,
+        "txn_date": null,
+        "narration": null,
+        "taxable_amount": 1000.0,
+        "gst_amount": 180.0,
+        "amount_expected": 1180.0,
+        "amount_received": 0.0,
+        "variance_amount": 1180.0,
+        "days_overdue": 45,
+        "msme_45day_alert": false,
+        "reason_short": "Invoice overdue",
+        "explanation": "No bank credit was allocated. The invoice is 45 days past its due date.",
+        "math_breakdown": [
+          {
+            "label": "Taxable amount",
+            "amount": 1000.0
+          },
+          {
+            "label": "GST",
+            "amount": 180.0
+          },
+          {
+            "label": "Invoice total",
+            "amount": 1180.0
+          },
+          {
+            "label": "Bank credit received",
+            "amount": 0.0
+          },
+          {
+            "label": "Unexplained balance",
+            "amount": 1180.0
+          }
+        ],
+        "solver_used": "unmatched",
+        "evidence_json": {
+          "invoice_ids": [
+            "EXAMPLE-101"
+          ],
+          "txn_id": null,
+          "utr": null,
+          "narration": null,
+          "solver": "unmatched",
+          "flags": []
+        },
+        "flags": []
+      },
+      {
+        "db_id": "10cf0670-bd53-4de4-8353-e4c8e22b2109",
+        "result_id": "txn:EX-T1",
+        "status": "MISSING_INVOICE",
+        "review_state": "PENDING_REVIEW",
+        "confidence": 1.0,
+        "buyer_name": "Mayura Components LLP",
+        "gstin": null,
+        "invoice_ids": [],
+        "txn_id": "EX-T1",
+        "utr": "DEMOEX001",
+        "txn_date": "2026-12-20",
+        "narration": "NEFT EXAMPLE-101 EXAMPLE-102",
+        "taxable_amount": 0.0,
+        "gst_amount": 0.0,
+        "amount_expected": 0.0,
+        "amount_received": 1000.0,
+        "variance_amount": -1000.0,
+        "days_overdue": 0,
+        "msme_45day_alert": false,
+        "reason_short": "Unallocated bank credit",
+        "explanation": "No unique invoice or invoice group could be assigned to this credit.",
+        "math_breakdown": [
+          {
+            "label": "Taxable amount",
+            "amount": 0.0
+          },
+          {
+            "label": "GST",
+            "amount": 0.0
+          },
+          {
+            "label": "Invoice total",
+            "amount": 0.0
+          },
+          {
+            "label": "Bank credit received",
+            "amount": 1000.0
+          }
+        ],
+        "solver_used": "unmatched",
+        "evidence_json": {
+          "invoice_ids": [],
+          "txn_id": "EX-T1",
+          "utr": "DEMOEX001",
+          "narration": "NEFT EXAMPLE-101 EXAMPLE-102",
+          "solver": "unmatched",
+          "flags": []
+        },
+        "flags": []
+      }
+    ]
+  },
+  "records_response": {
+    "invoices": [
+      {
+        "invoice_id": "EXAMPLE-101",
+        "buyer_name": "Mayura Components LLP",
+        "gstin": null,
+        "invoice_date": "2026-10-06",
+        "due_date": "2026-11-05",
+        "taxable_amount": "1000.00",
+        "gst_amount": "180.00",
+        "document_id": "17648680-44ab-47f6-b8c0-d7ed936b7393",
+        "flags": []
+      },
+      {
+        "invoice_id": "EXAMPLE-102",
+        "buyer_name": "Mayura Components LLP",
+        "gstin": null,
+        "invoice_date": "2026-10-06",
+        "due_date": "2026-11-05",
+        "taxable_amount": "2000.00",
+        "gst_amount": "360.00",
+        "document_id": "17648680-44ab-47f6-b8c0-d7ed936b7393",
+        "flags": []
+      }
+    ],
+    "bank_transactions": [
+      {
+        "txn_id": "EX-T1",
+        "utr": "DEMOEX001",
+        "txn_date": "2026-12-20",
+        "narration": "NEFT EXAMPLE-101 EXAMPLE-102",
+        "payer_name": "Mayura Components LLP",
+        "amount": "1000.00",
+        "credit_note_amount": "0",
+        "document_id": "80447356-a6de-4d4c-a0ff-cadf7d98223b",
+        "flags": []
+      },
+      {
+        "txn_id": "EX-T2",
+        "utr": "DEMOEX002",
+        "txn_date": "2026-12-20",
+        "narration": "NEFT EXAMPLE-102",
+        "payer_name": "Mayura Components LLP",
+        "amount": "2360.00",
+        "credit_note_amount": "0",
+        "document_id": "80447356-a6de-4d4c-a0ff-cadf7d98223b",
+        "flags": []
+      }
+    ]
+  },
+  "ledger_response": {
+    "revision": 0,
+    "invoices": [
+      {
+        "record_id": "EXAMPLE-101",
+        "original_paise": 118000,
+        "cash_allocated_paise": 100000,
+        "adjustment_paise": 0,
+        "remaining_paise": 18000
+      },
+      {
+        "record_id": "EXAMPLE-102",
+        "original_paise": 236000,
+        "cash_allocated_paise": 236000,
+        "adjustment_paise": 0,
+        "remaining_paise": 0
+      }
+    ],
+    "transactions": [
+      {
+        "record_id": "EX-T1",
+        "original_paise": 100000,
+        "cash_allocated_paise": 100000,
+        "adjustment_paise": 0,
+        "remaining_paise": 0
+      },
+      {
+        "record_id": "EX-T2",
+        "original_paise": 236000,
+        "cash_allocated_paise": 236000,
+        "adjustment_paise": 0,
+        "remaining_paise": 0
+      }
+    ],
+    "matches": [
+      {
+        "candidate_id": "e4f7410f5d3bb3903fdfc7a7",
+        "invoice_ids": [
+          "EXAMPLE-101",
+          "EXAMPLE-102"
+        ],
+        "transaction_ids": [
+          "EX-T1",
+          "EX-T2"
+        ],
+        "eligible_pairs": [
+          [
+            "EX-T1",
+            "EXAMPLE-101"
+          ],
+          [
+            "EX-T1",
+            "EXAMPLE-102"
+          ],
+          [
+            "EX-T2",
+            "EXAMPLE-102"
+          ]
+        ],
+        "cardinality": "MANY_TO_MANY",
+        "method": "REFERENCE",
+        "state": "AUTO_APPROVED",
+        "reason": "UNIQUE",
+        "proposed_allocations": [
+          {
+            "txn_id": "EX-T1",
+            "invoice_id": "EXAMPLE-101",
+            "amount_paise": 100000
+          },
+          {
+            "txn_id": "EX-T2",
+            "invoice_id": "EXAMPLE-102",
+            "amount_paise": 236000
+          }
+        ],
+        "adjustments": [],
+        "evidence": [
+          {
+            "record_type": "invoice",
+            "record_id": "EXAMPLE-101",
+            "document_id": "17648680-44ab-47f6-b8c0-d7ed936b7393",
+            "page": null
+          },
+          {
+            "record_type": "invoice",
+            "record_id": "EXAMPLE-102",
+            "document_id": "17648680-44ab-47f6-b8c0-d7ed936b7393",
+            "page": null
+          },
+          {
+            "record_type": "bank_transaction",
+            "record_id": "EX-T1",
+            "document_id": "80447356-a6de-4d4c-a0ff-cadf7d98223b",
+            "page": null
+          },
+          {
+            "record_type": "bank_transaction",
+            "record_id": "EX-T2",
+            "document_id": "80447356-a6de-4d4c-a0ff-cadf7d98223b",
+            "page": null
+          }
+        ]
+      }
+    ],
+    "allocations": [
+      {
+        "txn_id": "EX-T1",
+        "invoice_id": "EXAMPLE-101",
+        "amount_paise": 100000
+      },
+      {
+        "txn_id": "EX-T2",
+        "invoice_id": "EXAMPLE-102",
+        "amount_paise": 236000
+      }
+    ],
+    "discrepancies": [
+      {
+        "code": "PARTIAL_PAYMENT",
+        "record_id": "EXAMPLE-101",
+        "amount_paise": 18000,
+        "evidence": [
+          {
+            "record_type": "invoice",
+            "record_id": "EXAMPLE-101",
+            "document_id": "17648680-44ab-47f6-b8c0-d7ed936b7393",
+            "page": null
+          },
+          {
+            "record_type": "bank_transaction",
+            "record_id": "EX-T1",
+            "document_id": "80447356-a6de-4d4c-a0ff-cadf7d98223b",
+            "page": null
+          }
+        ]
+      }
+    ]
+  },
+  "investigation_response": {
+    "revision": 0,
+    "recorded_discrepancies": [
+      {
+        "code": "PARTIAL_PAYMENT",
+        "record_id": "EXAMPLE-101",
+        "amount_paise": 18000,
+        "evidence": [
+          {
+            "record_type": "invoice",
+            "record_id": "EXAMPLE-101",
+            "document_id": "17648680-44ab-47f6-b8c0-d7ed936b7393",
+            "page": null
+          },
+          {
+            "record_type": "bank_transaction",
+            "record_id": "EX-T1",
+            "document_id": "80447356-a6de-4d4c-a0ff-cadf7d98223b",
+            "page": null
+          }
+        ]
+      }
+    ],
+    "items_requiring_review": []
+  }
+}
