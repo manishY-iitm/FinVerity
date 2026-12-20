@@ -89,4 +89,6 @@
 
 - [x] Added Product, Resources, and Contact links to the landing footer. GitHub Issues is the public support channel. Verified footer links and responsive accessibility.
 
+- [x] Added subtle footer coin parallax tied to scrolling and the landing motion controls. Verified reverse scrolling, pause, reduced motion, and mobile fit.
+
 ## BLOCKERS / CONTRACT REQUESTS

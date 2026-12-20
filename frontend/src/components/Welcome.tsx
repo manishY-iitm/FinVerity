@@ -160,7 +160,7 @@ export function Welcome({ onStart }: { onStart: () => void }) {
         </section>
 
       </main>
-      <footer className="editorial-footer" aria-labelledby="editorial-closing-heading">
+      <footer className="editorial-footer" data-paused={paused} aria-labelledby="editorial-closing-heading">
         <img className="editorial-footer-art" src={footerCoins} alt="" loading="lazy" decoding="async" />
         <div className="editorial-closing">
           <h2 id="editorial-closing-heading">Ready to reconcile?</h2>

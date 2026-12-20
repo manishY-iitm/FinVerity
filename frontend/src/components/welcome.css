@@ -159,6 +159,26 @@ html:has(.editorial-landing) { background: #090908; scrollbar-color: #645951 #09
   pointer-events: none;
 }
 .editorial-footer-art { z-index: -2; object-fit: cover; object-position: 63% center; }
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .editorial-footer[data-paused="false"] {
+      view-timeline: --coin-footer block;
+    }
+    .editorial-footer[data-paused="false"] .editorial-footer-art {
+      top: -16px;
+      height: calc(100% + 32px);
+      animation: footer-coin-drift linear both;
+      animation-timeline: --coin-footer;
+      animation-range: cover 0% cover 58%;
+    }
+  }
+}
+
+@keyframes footer-coin-drift {
+  from { transform: translateY(14px); }
+  to { transform: translateY(-10px); }
+}
 .editorial-footer::after {
   content: "";
   z-index: -1;
