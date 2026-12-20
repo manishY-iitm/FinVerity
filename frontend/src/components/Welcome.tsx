@@ -42,7 +42,11 @@ function scrollToWorkflow(paused: boolean) {
   section?.scrollIntoView({ behavior: paused || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
 }
 
-export function Welcome() {
+export function Welcome({ onStart }: { onStart: () => void }) {
+  function startReconciliation(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) onStart();
+  }
+
   const [active, setActive] = useState(0);
   const scene: LedgerScene = active === 0 ? 'all' : active === 1 ? 'review' : 'matched';
   const [paused, setPaused] = useState(false);
@@ -91,7 +95,7 @@ export function Welcome() {
             </div>
             <h1 id="page-title" tabIndex={-1}>Every payment, accounted for.</h1>
             <p>Match invoices to bank credits, investigate gaps and draft follow-ups.</p>
-            <a className="editorial-button" href="#bank">Start reconciliation <ArrowRight size={17} aria-hidden="true" /></a>
+            <a className="editorial-button" href="#bank" onClick={startReconciliation}>Start reconciliation <ArrowRight size={17} aria-hidden="true" /></a>
           </div>
           <div className="editorial-hero-note">
             <button className="editorial-text-button" type="button" onClick={() => scrollToWorkflow(paused)}><ArrowDown size={16} /> Explore the workflow</button>
@@ -154,7 +158,7 @@ export function Welcome() {
 
         <section className="editorial-closing" aria-labelledby="editorial-closing-heading">
           <h2 id="editorial-closing-heading">Ready to reconcile?</h2>
-          <a className="editorial-button" href="#bank">Start reconciliation <ArrowRight size={17} aria-hidden="true" /></a>
+          <a className="editorial-button" href="#bank" onClick={startReconciliation}>Start reconciliation <ArrowRight size={17} aria-hidden="true" /></a>
         </section>
       </main>
       <footer className="editorial-footer">

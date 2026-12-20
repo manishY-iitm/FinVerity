@@ -21,6 +21,7 @@ import { AllocationWorkspace } from './components/AllocationWorkspace';
 import { InvestigationWorkspace } from './components/InvestigationWorkspace';
 import { LedgerAnalytics, RunAnalytics } from './components/Reports';
 import { Appearance, applyTheme, readTheme } from './components/Appearance';
+import { ReconciliationTour, hasSeenTour } from './components/ReconciliationTour';
 import { Welcome } from './components/Welcome';
 import { WorkspaceBackdrop } from './components/WorkspaceBackdrop';
 import { WorkspaceSearch, type SearchResult } from './components/WorkspaceSearch';
@@ -49,6 +50,7 @@ export default function App() {
   const workspace = useWorkspace(page !== 'welcome');
   const { batch, operation, notice, health, mode, runs, audit } = workspace;
   const [route, setRoute] = useState(window.location.hash);
+  const [tourOpen, setTourOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [selectedResultId, setSelectedResultId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -89,12 +91,12 @@ export default function App() {
     const shortcut = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        if (!hasDialog && page !== 'welcome') setSearchOpen(true);
+        if (!hasDialog && !tourOpen && page !== 'welcome') setSearchOpen(true);
       }
     };
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
-  }, [hasDialog, page]);
+  }, [hasDialog, page, tourOpen]);
 
 
   useEffect(() => {
@@ -115,7 +117,9 @@ export default function App() {
   useEffect(() => {
     const onNavigate = () => {
       setRoute(window.location.hash);
-      setPage(readWorkspacePage());
+      const destination = readWorkspacePage();
+      setPage(destination);
+      if (destination !== 'bank') setTourOpen(false);
       setSelectedResultId(null);
       setSearchOpen(false);
       requestAnimationFrame(() => {
@@ -226,7 +230,7 @@ export default function App() {
     searchResults.push({ title: row.txn_id, detail: [row.utr, row.narration].filter(Boolean).join(' · '), href: `#reconciliation?q=${encodeURIComponent(row.txn_id)}` });
   }
 
-  if (page === 'welcome') return <Welcome />;
+  if (page === 'welcome') return <Welcome onStart={() => setTourOpen(!hasSeenTour())} />;
 
   return (
     <>
@@ -331,7 +335,10 @@ export default function App() {
             {page === 'bank' && (
               <>
                 <section className="dashboard-panel workspace-workbench" aria-labelledby="bank-upload-title">
-                  <header className="panel-heading"><div><h2 id="bank-upload-title">Upload reconciliation files</h2><p>Use files that cover the same reconciliation period.</p></div></header>
+                  <header className="panel-heading"><div><h2 id="bank-upload-title">Upload reconciliation files</h2><p>Use files that cover the same reconciliation period.</p></div>
+                    <button type="button" className="text-action" onClick={() => setTourOpen(true)}>Watch demo <ArrowRight size={15} /></button>
+                  </header>
+                  {tourOpen && <ReconciliationTour onFinish={() => setTourOpen(false)} />}
                   <UploadForm {...upload} workspace />
                 </section>
                 {batch && <SourceDocuments title="Bank statement sources" documents={batch.documents.filter(({ doc_type }) => doc_type === 'BANK_STATEMENT')} />}

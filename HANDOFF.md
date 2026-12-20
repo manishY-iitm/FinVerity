@@ -77,4 +77,6 @@
 
 - [x] Synced the draft step with the other workflow flips and checked invoice-to-draft switching in Edge.
 
+- [x] Added a first-visit animated sample walkthrough to Start reconciliation. Verified automatic completion, skip, replay, reduced motion and repeat visits.
+
 ## BLOCKERS / CONTRACT REQUESTS
