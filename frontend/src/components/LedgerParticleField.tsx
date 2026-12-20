@@ -12,6 +12,11 @@ interface Particle {
 }
 
 const origins: Record<LedgerScene, number> = { all: 0, matched: 1, review: 2 };
+const colors = [
+  ['#ff4410', '#ff8a36', '#ff4b19', '#ffd1ae'],
+  ['#e2956d', '#fff2dd', '#fbb883', '#ffe4c7'],
+  ['#ea7850', '#ffd4bd', '#ff8e59', '#fff0d6'],
+];
 const tau = Math.PI * 2;
 
 function populate(count: number): Particle[] {
@@ -41,15 +46,6 @@ export function LedgerParticleField({ scene, paused, pulse }: { scene: LedgerSce
     const hero = canvas?.parentElement;
     if (!canvas || !context || !hero) return;
 
-    const theme = getComputedStyle(hero);
-    const slate = theme.getPropertyValue('--accent').trim();
-    const blue = theme.getPropertyValue('--fill-accent').trim();
-    const peach = theme.getPropertyValue('--peach').trim();
-    const colors = [
-      [slate, '#9488ad', blue, '#bc7953'],
-      [blue, slate, '#548579', '#83bba7'],
-      [slate, peach, '#be7951', '#c28e79'],
-    ];
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let width = 1;
     let height = 1;
@@ -82,7 +78,7 @@ export function LedgerParticleField({ scene, paused, pulse }: { scene: LedgerSce
       if (impulse >= 0) {
         const ring = radius * impulse * 1.25;
         context.globalAlpha = (1 - impulse) * 0.36;
-        context.strokeStyle = slate;
+        context.strokeStyle = '#ffb98d';
         context.lineWidth = 1;
         context.beginPath();
         context.arc(px, py, ring, 0, tau);

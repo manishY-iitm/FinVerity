@@ -67,4 +67,6 @@
 
 - [x] Synced landing colors and particles with the workspace theme. Verified light and dark preferences across reloads, keyboard controls, and navigation.
 
+- [x] Restored the original black and orange landing page and applied its palette to the workspace. Dark is the default with a saved light option. Checked all nine routes and the landing page in both settings.
+
 ## BLOCKERS / CONTRACT REQUESTS

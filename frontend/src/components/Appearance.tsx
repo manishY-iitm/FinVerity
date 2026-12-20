@@ -3,8 +3,8 @@ import { ArrowUpRight, Moon, Sun } from 'lucide-react';
 export type Theme = 'dark' | 'light';
 
 export function readTheme(): Theme {
-  try { return localStorage.getItem('finverity-theme') === 'dark' ? 'dark' : 'light'; }
-  catch { return 'light'; }
+  try { return localStorage.getItem('finverity-theme') === 'light' ? 'light' : 'dark'; }
+  catch { return 'dark'; }
 }
 
 export function applyTheme(theme: Theme) {
