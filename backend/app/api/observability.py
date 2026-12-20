@@ -34,6 +34,7 @@ def configure_observability(app: FastAPI) -> None:
             response = await call_next(request)
             status = response.status_code
             response.headers["X-Request-ID"] = request.state.request_id
+            response.headers["Cache-Control"] = "no-store"
             return response
         finally:
             route = request.scope.get("route")

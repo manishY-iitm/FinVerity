@@ -159,6 +159,7 @@ export default function App() {
 
   async function selectRun(id: string) {
     if (!id || id === currentRun?.run_id) return;
+    openedLatest.current = true;
     if (await workspace.selectRun(id)) setSelectedResultId(null);
   }
 
@@ -184,6 +185,7 @@ export default function App() {
 
   const upload = {
     onSubmit: async (...args: Parameters<typeof workspace.upload>) => {
+      openedLatest.current = true;
       const ok = await workspace.upload(...args);
       if (ok) {
         setUploadOpen(false);

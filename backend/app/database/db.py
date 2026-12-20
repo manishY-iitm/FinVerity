@@ -26,7 +26,11 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
-DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / "data" / "reconova.db"
+DEFAULT_DB_PATH = (
+    Path("/tmp/finverity/reconova.db")
+    if os.getenv("VERCEL")
+    else Path(__file__).resolve().parents[2] / "data" / "reconova.db"
+)
 
 
 def get_database_url() -> str:

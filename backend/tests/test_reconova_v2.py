@@ -661,3 +661,19 @@ def test_negative_credit_in_pdf_is_never_allocated_as_cash():
 
     with pytest.raises(ValueError, match="bank statement fields"):
         parse_local_document(verified, BankCredit)
+
+
+def test_api_responses_disable_caching_and_pure_max_flow_matches_ortools(monkeypatch):
+    from backend.app.reconciliation import graph_matching as gm
+
+    with TestClient(app) as client:
+        response = client.get("/health")
+        assert response.status_code == 200
+        assert response.headers.get("cache-control") == "no-store"
+
+    pairs = [("T1", "I1"), ("T1", "I2"), ("T2", "I2"), ("T2", "I3")]
+    bank = {"T1": 120, "T2": 80}
+    invoices = {"I1": 50, "I2": 100, "I3": 50}
+    expected = gm.unique_maximum_flow(pairs, bank, invoices)
+    monkeypatch.setattr(gm, "max_flow", None)
+    assert gm.unique_maximum_flow(pairs, bank, invoices) == expected

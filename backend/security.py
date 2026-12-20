@@ -10,9 +10,8 @@ from pathlib import Path
 
 MAX_FILE_BYTES = 5 * 1024 * 1024  # 5 MiB
 MAX_PDF_PAGES = 25
-STORAGE_ROOT = Path(
-    os.getenv("RECONOVA_STORAGE_DIR", str(Path(__file__).resolve().parent / "storage"))
-).resolve()
+_DEFAULT_STORAGE = "/tmp/finverity/storage" if os.getenv("VERCEL") else str(Path(__file__).resolve().parent / "storage")
+STORAGE_ROOT = Path(os.getenv("RECONOVA_STORAGE_DIR", _DEFAULT_STORAGE)).resolve()
 
 ALLOWED_EXTENSIONS = {
     ".json": "application/json",

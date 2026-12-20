@@ -2,7 +2,77 @@
 
 from collections import defaultdict, deque
 
-from ortools.graph.python import max_flow
+try:
+    from ortools.graph.python import max_flow
+except ImportError:  # pragma: no cover - optional fallback for slim runtimes
+    max_flow = None
+
+
+class _PureMaxFlow:
+    """Minimal integer Edmonds-Karp max-flow matching OR-Tools' SimpleMaxFlow interface."""
+
+    OPTIMAL = 0
+
+    def __init__(self) -> None:
+        self._tails: list[int] = []
+        self._heads: list[int] = []
+        self._caps: list[int] = []
+        self._flows: list[int] = []
+        self._adj: dict[int, list[tuple[int, int, int]]] = defaultdict(list)
+
+    def add_arc_with_capacity(self, tail: int, head: int, capacity: int) -> int:
+        arc = len(self._tails)
+        self._tails.append(tail)
+        self._heads.append(head)
+        self._caps.append(capacity)
+        self._flows.append(0)
+        self._adj[tail].append((head, arc, 1))
+        self._adj[head].append((tail, arc, -1))
+        return arc
+
+    def solve(self, source: int, sink: int) -> int:
+        while True:
+            parent: dict[int, tuple[int, int, int]] = {}
+            queue = deque([source])
+            parent[source] = (-1, -1, 0)
+            while queue and sink not in parent:
+                node = queue.popleft()
+                for nxt, arc, direction in self._adj[node]:
+                    if nxt in parent:
+                        continue
+                    residual = (self._caps[arc] - self._flows[arc]) if direction == 1 else self._flows[arc]
+                    if residual > 0:
+                        parent[nxt] = (node, arc, direction)
+                        queue.append(nxt)
+            if sink not in parent:
+                return self.OPTIMAL
+            bottleneck = None
+            cur = sink
+            while cur != source:
+                prev, arc, direction = parent[cur]
+                residual = (self._caps[arc] - self._flows[arc]) if direction == 1 else self._flows[arc]
+                bottleneck = residual if bottleneck is None else min(bottleneck, residual)
+                cur = prev
+            cur = sink
+            while cur != source:
+                prev, arc, direction = parent[cur]
+                self._flows[arc] += bottleneck if direction == 1 else -bottleneck
+                cur = prev
+
+    def num_arcs(self) -> int:
+        return len(self._tails)
+
+    def tail(self, arc: int) -> int:
+        return self._tails[arc]
+
+    def head(self, arc: int) -> int:
+        return self._heads[arc]
+
+    def flow(self, arc: int) -> int:
+        return self._flows[arc]
+
+    def capacity(self, arc: int) -> int:
+        return self._caps[arc]
 
 
 def components(pairs: set[tuple[str, str]]):
@@ -37,7 +107,7 @@ def unique_maximum_flow(
 ) -> dict[tuple[str, str], int] | None:
     transactions = {txn: i for i, txn in enumerate(sorted({t for t, _ in pairs}), 2)}
     bills = {inv: i for i, inv in enumerate(sorted({i for _, i in pairs}), 2 + len(transactions))}
-    network = max_flow.SimpleMaxFlow()
+    network = max_flow.SimpleMaxFlow() if max_flow is not None else _PureMaxFlow()
     for txn, node in transactions.items():
         network.add_arc_with_capacity(0, node, bank[txn])
     for inv, node in bills.items():

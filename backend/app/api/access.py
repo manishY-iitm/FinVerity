@@ -24,7 +24,8 @@ principal: ContextVar[Principal | None] = ContextVar("finverity_principal", defa
 
 
 def workspace_root() -> Path:
-    return Path(os.getenv("FINVERITY_WORKSPACE_ROOT", "backend/data/workspaces")).resolve()
+    default = "/tmp/finverity/workspaces" if os.getenv("VERCEL") else "backend/data/workspaces"
+    return Path(os.getenv("FINVERITY_WORKSPACE_ROOT", default)).resolve()
 
 
 def require_role(*roles: str) -> Principal | None:

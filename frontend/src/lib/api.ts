@@ -16,7 +16,10 @@ import {
   RunSummary,
 } from '../types/contract';
 
-const DEFAULT_API_URL = 'http://localhost:8000';
+const DEFAULT_API_URL =
+  typeof window !== 'undefined' && !['localhost', '127.0.0.1'].includes(window.location.hostname)
+    ? window.location.origin
+    : 'http://localhost:8000';
 
 export const API_BASE_URL: string = (
   import.meta.env.VITE_API_URL?.trim() || DEFAULT_API_URL
@@ -58,6 +61,7 @@ async function request<T>(path: string, read: (response: Response) => Promise<T>
 
   try {
     const response = await fetch(`${API_BASE_URL}${path}`, {
+      cache: 'no-store',
       ...init,
       signal: controller.signal,
     });

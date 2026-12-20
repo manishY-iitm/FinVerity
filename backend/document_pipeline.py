@@ -92,6 +92,86 @@ def _rename_with_aliases(df, alias_map: dict[str, list[str]]):
     return df.rename(columns=rename_dict)
 
 
+def _clean_currency_value(value: str) -> str:
+    return re.sub(r"[,₹$€£\s]|(?i:inr|rs\.?)", "", value).strip()
+
+
+def _parse_tabular_stdlib(data: bytes, suffix: str, model: type[T]) -> tuple[list[T], dict]:
+    import csv
+
+    aliases = BANK_COLUMN_ALIASES if model is BankCredit else INVOICE_COLUMN_ALIASES
+    alias_lookup = {
+        alias: canonical
+        for canonical, names in aliases.items()
+        for alias in names
+    }
+    if suffix == ".csv":
+        reader = csv.DictReader(io.StringIO(data.decode("utf-8-sig"), newline=""))
+        headers = [h or "" for h in (reader.fieldnames or [])]
+        raw_rows = list(reader)
+    elif suffix == ".xlsx":
+        from openpyxl import load_workbook
+
+        wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+        try:
+            ws = wb.active
+            iterator = ws.iter_rows(values_only=True)
+            header_row = next(iterator, ())
+            headers = ["" if c is None else str(c) for c in header_row]
+            raw_rows = [
+                {h: ("" if v is None else str(v)) for h, v in zip(headers, row)}
+                for row in iterator
+            ]
+        finally:
+            wb.close()
+    else:
+        raise ValueError(f"Unsupported tabular format: {suffix}")
+
+    rename = {}
+    for col in headers:
+        norm = re.sub(r"[^a-z0-9]+", "_", col.strip().lower()).strip("_")
+        if norm in alias_lookup:
+            rename[col] = alias_lookup[norm]
+
+    records: list[dict] = []
+    dropped_non_credit = 0
+    for row in raw_rows:
+        mapped: dict[str, str] = {}
+        for col, val in row.items():
+            text = ("" if val is None else str(val)).strip()
+            if not text:
+                continue
+            key = rename.get(col, col)
+            if key in ("amount", "credit_note_amount", "taxable_amount", "gst_amount"):
+                text = _clean_currency_value(text)
+            mapped[key] = text
+        if not mapped:
+            continue
+        if model is BankCredit and "amount" in mapped:
+            try:
+                if float(mapped["amount"]) <= 0:
+                    dropped_non_credit += 1
+                    continue
+            except ValueError:
+                dropped_non_credit += 1
+                continue
+        records.append(mapped)
+
+    if len(records) > MAX_ROWS:
+        raise ValueError(f"Each upload supports at most {MAX_ROWS} rows.")
+    if model is BankCredit:
+        for idx, rec in enumerate(records, start=1):
+            rec.setdefault("txn_id", f"TXN-{idx:04d}")
+
+    validated = TypeAdapter(list[model]).validate_python(records)
+    return validated, {
+        "engine": "stdlib",
+        "row_count": len(validated),
+        "dropped_non_credit_rows": dropped_non_credit,
+        "columns_detected": [rename.get(c, c) for c in headers],
+    }
+
+
 def parse_tabular_with_pandas(
     data: bytes,
     suffix: str,
@@ -99,7 +179,7 @@ def parse_tabular_with_pandas(
 ) -> tuple[list[T], dict]:
     """Normalize CSV or Excel statements via Pandas & NumPy before strict Pydantic validation."""
     if pd is None:
-        raise ValueError("Pandas is required for XLSX normalization.")
+        return _parse_tabular_stdlib(data, suffix, model)
 
     buffer = io.BytesIO(data)
     if suffix == ".csv":

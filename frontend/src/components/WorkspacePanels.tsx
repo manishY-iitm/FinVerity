@@ -4,6 +4,13 @@ import { formatDate, formatINR } from '../lib/format';
 import { isDemoRun } from '../lib/workspace';
 import type { DocumentRecord, RunSummary } from '../types/contract';
 
+const runTime = new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit' });
+
+function formatRunTimestamp(value: string): string {
+  const parsed = new Date(value.endsWith('Z') || value.includes('+') ? value : `${value}Z`);
+  return Number.isNaN(parsed.getTime()) ? '' : ` · ${runTime.format(parsed)}`;
+}
+
 export function PageHeading({ title, description, actions }: { title: string; description: string; actions?: ReactNode }) {
   return (
     <div className="page-heading">
@@ -85,7 +92,7 @@ export function RunHistory({
                       <span>{run.label}</span>
                       <ArrowUpRight size={14} aria-hidden="true" />
                     </button>
-                    <small>{isDemoRun(run) ? 'Demo data' : 'File upload'}{selected === run.run_id && ' · Active run'}</small>
+                    <small>{isDemoRun(run) ? 'Demo data' : 'File upload'}{formatRunTimestamp(run.created_at)}{selected === run.run_id && ' · Active run'}</small>
                   </td>
                   <td role="cell"><span className="history-mobile-label" aria-hidden="true">As of</span><time dateTime={run.as_of_date}>{formatDate(run.as_of_date)}</time></td>
                   <td role="cell" className="amount-col"><span className="history-mobile-label" aria-hidden="true">Invoiced</span><span>{formatINR(run.summary.total_invoiced)}</span></td>
