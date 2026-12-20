@@ -22,6 +22,7 @@ import { InvestigationWorkspace } from './components/InvestigationWorkspace';
 import { LedgerAnalytics, RunAnalytics } from './components/Reports';
 import { Appearance, applyTheme, readTheme } from './components/Appearance';
 import { Welcome } from './components/Welcome';
+import { WorkspaceBackdrop } from './components/WorkspaceBackdrop';
 import { WorkspaceSearch, type SearchResult } from './components/WorkspaceSearch';
 import { RunInsights } from './components/RunInsights';
 import { AuditPanel } from './components/AuditPanel';
@@ -231,6 +232,7 @@ export default function App() {
     <>
       <div className="workspace-shell" data-page={page} ref={frame}>
         <button className="workspace-skip" type="button" onClick={() => document.getElementById('page-title')?.focus()}>Skip to content</button>
+        <WorkspaceBackdrop />
         <WorkspaceSidebar page={page} />
         <div className="workspace-body">
           <Header page={page} health={health} onRefresh={() => void workspace.refreshHealth()} onSearch={() => setSearchOpen(true)} period={period} onPeriod={setPeriod} onNew={startUpload} busy={busy} />

@@ -61,4 +61,6 @@
 
 - [x] Applied the ivory and sage workspace theme, added a dated payment chart and allocation gauge, and opened the latest saved run on Overview. Checked all nine desktop routes in light and dark themes.
 
+- [x] Balanced workspace colors with slate, sand and muted accents. Verified desktop background motion, reduced motion and both themes on all nine routes.
+
 ## BLOCKERS / CONTRACT REQUESTS
