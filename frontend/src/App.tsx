@@ -238,7 +238,7 @@ export default function App() {
                   <button className="dashboard-button primary-button" type="button" disabled={busy} onClick={startUpload}><Plus size={17} /> New run</button>
                 </>
               ) : page === 'reports' && batch && !waitingForLedger ? (
-                <button className="dashboard-button" type="button" onClick={() => void exportRecords(batch.results, true)} disabled={exporting || (!allocationData && !batch.results.length)}>
+                <button className="dashboard-button primary-button" type="button" onClick={() => void exportRecords(batch.results, true)} disabled={exporting || (!allocationData && !batch.results.length)}>
                   <Download size={16} /> {exporting ? 'Exporting…' : 'Export run CSV'}
                 </button>
               ) : undefined}

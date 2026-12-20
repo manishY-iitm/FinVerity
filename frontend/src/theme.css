@@ -106,7 +106,7 @@
 .status-chip.bg-rose-50, .mobile-alert { color: var(--critical); background: var(--lift); border-color: var(--border); }
 .status-chip.bg-emerald-50 { color: var(--positive); }
 .status-chip.bg-amber-50, .status-chip.bg-orange-50 { color: var(--attention); }
-.breakdown-bar, .cash-bars span { background: var(--lift); }
+.breakdown-bar { background: var(--lift); }
 .metric-icon, .file-icon, .empty-icon { color: var(--accent-dark); background: var(--accent-soft); }
 .metric-icon[data-tone="green"] { color: var(--positive); background: var(--lift); }
 .metric-icon[data-tone="blue"] { color: var(--ink); background: var(--lift); }
@@ -124,7 +124,7 @@
 .page-eyebrow { color: var(--accent-dark); font-family: var(--font-mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
 .page-heading h1 { font-weight: 590; letter-spacing: -.062em; font-size: clamp(30px, 3.1vw, 43px); }
 .page-heading .page-eyebrow { margin-bottom: 7px; }
-.metric-value, .amount-col, .analytics-number, dd { font-variant-numeric: tabular-nums; }
+.metric-value, .amount-col, dd { font-variant-numeric: tabular-nums; }
 .metric-value { letter-spacing: -.05em; }
 .dashboard-panel { border-radius: 9px; }
 

@@ -55,4 +55,6 @@
 
 - [x] Matched Discrepancies and Follow-ups to the shared workspace split view. Verified filtered evidence, linked draft generation, editing and handoff against the isolated demo API, plus mobile stacking and dark and light accessibility checks.
 
+- [x] Styled Reports and Analytics with the shared split workspace, peach CSV action, and stacked mobile run history. Verified demo CSV export, legacy report fallback, and layouts from 320px through desktop.
+
 ## BLOCKERS / CONTRACT REQUESTS

@@ -54,7 +54,7 @@ export function RunHistory({
   const visible = compact ? runs.slice(0, 5) : runs;
 
   return (
-    <section className="dashboard-panel list-panel" aria-labelledby="history-title">
+    <section className={`dashboard-panel list-panel${compact ? '' : ' workspace-workbench report-history'}`} aria-labelledby="history-title">
       <header className="panel-heading">
         <div>
           <h2 id="history-title">{compact ? 'Recent runs' : 'Run history'}</h2>
@@ -73,24 +73,24 @@ export function RunHistory({
         <p className="table-note">{legacy ? 'Saved runs require the v2 backend.' : 'No saved runs. Upload files or load the demo to create a run.'}</p>
       )}
       {visible.length > 0 && (
-        <div className="workspace-table-scroll" tabIndex={0} data-lenis-prevent>
-          <table className="workspace-table">
+        <div className="workspace-table-scroll" tabIndex={compact ? 0 : undefined} data-lenis-prevent>
+          <table className="workspace-table" role="table">
             <caption className="sr-only">Saved reconciliation runs</caption>
-            <thead><tr><th scope="col">Run</th><th scope="col">As of</th><th scope="col" className="amount-col">Invoiced</th><th scope="col" className="amount-col">Received</th><th scope="col" className="amount-col">At risk</th></tr></thead>
-            <tbody>
+            <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Run</th><th scope="col" role="columnheader">As of</th><th scope="col" role="columnheader" className="amount-col">Invoiced</th><th scope="col" role="columnheader" className="amount-col">Received</th><th scope="col" role="columnheader" className="amount-col">At risk</th></tr></thead>
+            <tbody role="rowgroup">
               {visible.map((run) => (
-                <tr key={run.run_id}>
-                  <td>
+                <tr key={run.run_id} role="row" className={selected === run.run_id ? 'active-run-row' : undefined}>
+                  <td role="cell">
                     <button type="button" className="table-action" onClick={() => onSelect(run.run_id)} disabled={isBusy} aria-current={selected === run.run_id ? 'true' : undefined}>
                       <span>{run.label}</span>
                       <ArrowUpRight size={14} aria-hidden="true" />
                     </button>
                     <small>{isDemoRun(run) ? 'Demo data' : 'Uploaded files'}{selected === run.run_id && ' · Active run'}</small>
                   </td>
-                  <td>{formatDate(run.as_of_date)}</td>
-                  <td className="amount-col">{formatINR(run.summary.total_invoiced)}</td>
-                  <td className="amount-col">{formatINR(run.summary.total_received)}</td>
-                  <td className="amount-col">{formatINR(run.summary.amount_at_risk)}</td>
+                  <td role="cell"><span className="history-mobile-label" aria-hidden="true">As of</span><time dateTime={run.as_of_date}>{formatDate(run.as_of_date)}</time></td>
+                  <td role="cell" className="amount-col"><span className="history-mobile-label" aria-hidden="true">Invoiced</span><span>{formatINR(run.summary.total_invoiced)}</span></td>
+                  <td role="cell" className="amount-col"><span className="history-mobile-label" aria-hidden="true">Received</span><span>{formatINR(run.summary.total_received)}</span></td>
+                  <td role="cell" className="amount-col"><span className="history-mobile-label" aria-hidden="true">At risk</span><span>{formatINR(run.summary.amount_at_risk)}</span></td>
                 </tr>
               ))}
             </tbody>
