@@ -6,6 +6,7 @@ import { formatDate } from '../lib/format';
 import type { AllocationData } from '../lib/useAllocationLedger';
 import type { Balance } from '../types/allocation';
 import type { DocumentRecord } from '../types/contract';
+import { EmptyPanel } from './WorkspacePanels';
 import { revealWorkspaceDetail, WorkspaceRecord, WorkspaceViewToggle, type WorkspaceView } from './WorkspaceSplit';
 import { SourceDocuments } from './WorkspacePanels';
 
@@ -134,6 +135,13 @@ export function AllocationInvoices({ data, documents, initialInvoice, asOfDate }
   const openTotal = sum(outstanding);
   const overdueTotal = sum(overdue);
 
+  function clearFilters() {
+    setQuery('');
+    setStatus('');
+    setDueBy('');
+    setPage(0);
+  }
+
   function openInline(id: string) {
     setFocused(id);
     revealWorkspaceDetail(evidence.current);
@@ -192,7 +200,7 @@ export function AllocationInvoices({ data, documents, initialInvoice, asOfDate }
               ))}
             </fieldset>
           </details>}
-          {(query || status || dueBy) && <button type="button" className="text-action" onClick={() => {setQuery('');setStatus('');setDueBy('');setPage(0);}}>Clear filters</button>}
+          {(query || status || dueBy) && rows.length > 0 && <button type="button" className="text-action" onClick={clearFilters}>Clear filters</button>}
         </div>
         {selected.length > 0 && <div className="table-note invoice-selection"><span role="status">{selected.length} selected</span><button type="button" className="text-action" onClick={() => setSelected([])}>Clear selection</button></div>}
         {rows.length ? (mode === 'split' ? (
@@ -234,7 +242,14 @@ export function AllocationInvoices({ data, documents, initialInvoice, asOfDate }
               </tr>)}</tbody>
             </table>
           </div>
-        )) : <p className="table-note">No invoices match these filters.</p>}
+        )) : (
+          <EmptyPanel
+            title={query || status || dueBy ? 'No invoices match these filters' : 'No invoices in this run'}
+            action={(query || status || dueBy) && <button type="button" className="dashboard-button" onClick={clearFilters}>Clear filters</button>}
+          >
+            {query || status || dueBy ? 'Try a different invoice number, buyer, or settlement status.' : 'Choose another run to view its invoices.'}
+          </EmptyPanel>
+        )}
         <div className="table-pagination"><span role="status">{filtered.length} invoices · Page {current + 1} of {pages}</span>
           <button type="button" className="dashboard-button" disabled={current === 0} onClick={() => setPage(current - 1)}>Previous</button>
           <button type="button" className="dashboard-button" disabled={current + 1 >= pages} onClick={() => setPage(current + 1)}>Next</button>

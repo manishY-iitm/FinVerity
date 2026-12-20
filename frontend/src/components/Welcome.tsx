@@ -36,19 +36,35 @@ const workflow = [
   },
 ];
 
-function scrollToWorkflow() {
+function scrollToWorkflow(paused: boolean) {
   const section = document.getElementById('landing-workflow');
   section?.focus({ preventScroll: true });
-  section?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  section?.scrollIntoView({ behavior: paused || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
 }
 
-export function Welcome() {
+export function Welcome({ onStart }: { onStart: () => void }) {
+  function startReconciliation(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) onStart();
+  }
+
   const [active, setActive] = useState(0);
   const scene: LedgerScene = active === 0 ? 'all' : active === 1 ? 'review' : 'matched';
   const [paused, setPaused] = useState(false);
   const [pulse, setPulse] = useState(0);
-  const [flipped, setFlipped] = useState(false);
-  const step = workflow[active];
+  const [card, setCard] = useState<{ side: 0 | 1; faces: (number | null)[] }>({
+    side: 0, faces: [null, 0],
+  });
+  const flipped = card.faces[card.side] !== null;
+
+  function showCard(record: number | null) {
+    setCard(previous => {
+      if (previous.faces[previous.side] === record) return previous;
+      const side = previous.side === 0 ? 1 : 0;
+      const faces = [...previous.faces];
+      faces[side] = record;
+      return { side, faces };
+    });
+  }
 
   return (
     <div className="editorial-landing">
@@ -56,14 +72,14 @@ export function Welcome() {
         <a className="editorial-brand" href="#welcome" aria-label="FinVerity home">
           <ShieldCheck size={24} strokeWidth={1.6} aria-hidden="true" /> FinVerity
         </a>
-        <button className="editorial-header-link" type="button" onClick={scrollToWorkflow}>How it works</button>
+        <button className="editorial-header-link" type="button" onClick={() => scrollToWorkflow(paused)}>How it works</button>
         <a className="editorial-workspace" href="#overview">Open workspace <ArrowDownRight size={17} aria-hidden="true" /></a>
       </header>
 
-      <main className="editorial-main">
+      <main className="editorial-main" data-paused={paused}>
         <section className="editorial-hero" aria-labelledby="page-title">
           <LedgerParticleField scene={scene} paused={paused} pulse={pulse} />
-          <div className="editorial-hero-inner" data-paused={paused}>
+          <div className="editorial-hero-inner">
             <div className="kinetic-brand" aria-hidden="true"
               onPointerMove={event => {
                 if (paused || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -79,10 +95,10 @@ export function Welcome() {
             </div>
             <h1 id="page-title" tabIndex={-1}>Every payment, accounted for.</h1>
             <p>Match invoices to bank credits, investigate gaps and draft follow-ups.</p>
-            <a className="editorial-button" href="#bank">Start reconciliation <ArrowRight size={17} aria-hidden="true" /></a>
+            <a className="editorial-button" href="#bank" onClick={startReconciliation}>Start reconciliation <ArrowRight size={17} aria-hidden="true" /></a>
           </div>
           <div className="editorial-hero-note">
-            <button className="editorial-text-button" type="button" onClick={scrollToWorkflow}><ArrowDown size={16} /> Explore the workflow</button>
+            <button className="editorial-text-button" type="button" onClick={() => scrollToWorkflow(paused)}><ArrowDown size={16} /> Explore the workflow</button>
             <div className="editorial-motion-actions">
               <button type="button" className="editorial-motion-toggle" title="Send a ripple" aria-label="Send a ripple" disabled={paused} onClick={() => setPulse((current) => current + 1)}><Waves size={16} aria-hidden="true" /></button>
               <button type="button" className="editorial-motion-toggle" aria-label={paused ? 'Play motion' : 'Pause motion'} onClick={() => setPaused(!paused)}>
@@ -96,30 +112,43 @@ export function Welcome() {
           <div className="editorial-workflow-inner">
             <div className="editorial-step-nav" role="group" aria-label="Choose a workflow step">
               {workflow.map(({ label }, index) => (
-                <button key={label} type="button" aria-pressed={index === active} aria-controls="editorial-step" onClick={() => { setActive(index); setFlipped(index !== 0); }}>
+                <button key={label} type="button" aria-pressed={index === active} aria-controls="editorial-step" onClick={() => { setActive(index); showCard(index === 0 ? null : index); }}>
                   <span>{label}</span><ArrowDownRight size={17} aria-hidden="true" />
                 </button>
               ))}
             </div>
-            <div className="editorial-step" id="editorial-step" aria-live="polite" key={active}>
-              <div>
-                <h2>{step.title}</h2>
-                <p>{step.description}</p>
-                <a className="editorial-text-button" href={step.href}>{step.action} <ArrowRight size={17} aria-hidden="true" /></a>
+            <div className="editorial-step" id="editorial-step">
+              <div className="workflow-copy" aria-live="polite">
+                {workflow.map((item, index) => (
+                  <div key={item.label} aria-hidden={index !== active}>
+                    <h2>{item.title}</h2>
+                    <p>{item.description}</p>
+                    <a className="editorial-text-button" href={item.href} tabIndex={index === active ? 0 : -1}>
+                      {item.action} <ArrowRight size={17} aria-hidden="true" />
+                    </a>
+                  </div>
+                ))}
               </div>
-              <button className="proof-flip" type="button" aria-pressed={flipped} onClick={() => setFlipped(!flipped)}>
+              <button className="proof-flip" type="button" aria-pressed={flipped} data-side={card.side} onClick={() => showCard(flipped ? null : active)}>
                 <span className="proof-ticket">
-                  <span className="proof-face" aria-hidden={flipped}>
-                    <FileText size={32} /><small>Illustrative invoice</small>
-                    <strong>₹28,000</strong><span>INV-1042</span>
-                  </span>
-                  <span className="proof-face proof-back" aria-hidden={!flipped}>
-                    <Landmark size={28} /><small>Illustrative record</small>
-                    <b>{active === 0 && <Check size={17} />}{step.example}</b>
-                    {step.entries.map(([label, value]) => (
-                      <span className="proof-line" key={label}><span>{label}</span><span>{value}</span></span>
-                    ))}
-                  </span>
+                  {card.faces.map((record, side) => (
+                    <span key={side} className={side === 0 ? 'proof-face' : 'proof-face proof-back'} aria-hidden={side !== card.side}>
+                      {record === null ? (
+                        <>
+                          <FileText size={32} /><small>Illustrative invoice</small>
+                          <strong>₹28,000</strong><span>INV-1042</span>
+                        </>
+                      ) : (
+                        <>
+                          <Landmark size={28} /><small>Illustrative record</small>
+                          <b>{record === 0 && <Check size={17} />}{workflow[record].example}</b>
+                          {workflow[record].entries.map(([label, value]) => (
+                            <span className="proof-line" key={label}><span>{label}</span><span>{value}</span></span>
+                          ))}
+                        </>
+                      )}
+                    </span>
+                  ))}
                 </span>
                 <span className="proof-hint"><RotateCw size={15} /> {flipped ? 'Show invoice' : active === 2 ? 'Show draft' : 'Show payment'}</span>
               </button>
@@ -129,7 +158,7 @@ export function Welcome() {
 
         <section className="editorial-closing" aria-labelledby="editorial-closing-heading">
           <h2 id="editorial-closing-heading">Ready to reconcile?</h2>
-          <a className="editorial-button" href="#bank">Start reconciliation <ArrowRight size={17} aria-hidden="true" /></a>
+          <a className="editorial-button" href="#bank" onClick={startReconciliation}>Start reconciliation <ArrowRight size={17} aria-hidden="true" /></a>
         </section>
       </main>
       <footer className="editorial-footer">

@@ -21,6 +21,7 @@ import { AllocationWorkspace } from './components/AllocationWorkspace';
 import { InvestigationWorkspace } from './components/InvestigationWorkspace';
 import { LedgerAnalytics, RunAnalytics } from './components/Reports';
 import { Appearance, applyTheme, readTheme } from './components/Appearance';
+import { ReconciliationTour, hasSeenTour } from './components/ReconciliationTour';
 import { Welcome } from './components/Welcome';
 import { WorkspaceBackdrop } from './components/WorkspaceBackdrop';
 import { WorkspaceSearch, type SearchResult } from './components/WorkspaceSearch';
@@ -49,6 +50,7 @@ export default function App() {
   const workspace = useWorkspace(page !== 'welcome');
   const { batch, operation, notice, health, mode, runs, audit } = workspace;
   const [route, setRoute] = useState(window.location.hash);
+  const [tourOpen, setTourOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [selectedResultId, setSelectedResultId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -60,7 +62,8 @@ export default function App() {
 
   const openedLatest = useRef(false);
   useEffect(() => {
-    if (openedLatest.current || page !== 'overview' || batch || operation || !runs.length || uploadOpen) return;
+    const usesRun = page !== 'welcome' && page !== 'bank' && page !== 'settings';
+    if (openedLatest.current || !usesRun || batch || operation || !runs.length || uploadOpen) return;
     openedLatest.current = true;
     void workspace.selectRun(runs[0].run_id);
   }, [page, batch, operation, runs, workspace, uploadOpen]);
@@ -89,12 +92,12 @@ export default function App() {
     const shortcut = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        if (!hasDialog && page !== 'welcome') setSearchOpen(true);
+        if (!hasDialog && !tourOpen && page !== 'welcome') setSearchOpen(true);
       }
     };
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
-  }, [hasDialog, page]);
+  }, [hasDialog, page, tourOpen]);
 
 
   useEffect(() => {
@@ -115,7 +118,9 @@ export default function App() {
   useEffect(() => {
     const onNavigate = () => {
       setRoute(window.location.hash);
-      setPage(readWorkspacePage());
+      const destination = readWorkspacePage();
+      setPage(destination);
+      if (destination !== 'bank') setTourOpen(false);
       setSelectedResultId(null);
       setSearchOpen(false);
       requestAnimationFrame(() => {
@@ -212,7 +217,16 @@ export default function App() {
     amountByStatus[row.status] = (amountByStatus[row.status] ?? 0) + (row.amount_expected > 0 ? row.amount_expected : row.amount_received);
   }
   const msmeCount = batch?.results.filter(({ days_overdue }) => isMsmeOverdue(days_overdue)).length ?? 0;
-  const empty = <EmptyPanel title="No active reconciliation run" action={<a className="text-action" href="#overview">Go to overview <ArrowRight size={15} /></a>}>Load a demo, upload files, or select a saved run to see records here.</EmptyPanel>;
+  const empty = workspace.historyLoading
+    ? <LoadingPanel>Loading saved runs…</LoadingPanel>
+    : !operation && (
+      <EmptyPanel
+        title={runs.length ? 'Choose a reconciliation run' : 'Start a reconciliation run'}
+        action={runs.length ? undefined : <a className="dashboard-button primary-button" href="#bank">Upload files <ArrowRight size={15} /></a>}
+      >
+        {runs.length ? 'Select a saved run above to see its records.' : 'Upload an invoice register and bank statement to see records here.'}
+      </EmptyPanel>
+    );
 
   const searchResults: SearchResult[] = Object.entries(pages)
     .filter(([key]) => key !== 'welcome')
@@ -226,7 +240,7 @@ export default function App() {
     searchResults.push({ title: row.txn_id, detail: [row.utr, row.narration].filter(Boolean).join(' · '), href: `#reconciliation?q=${encodeURIComponent(row.txn_id)}` });
   }
 
-  if (page === 'welcome') return <Welcome />;
+  if (page === 'welcome') return <Welcome onStart={() => setTourOpen(!hasSeenTour())} />;
 
   return (
     <>
@@ -261,13 +275,17 @@ export default function App() {
               </label>
             )}
 
-            {(batch || runs.length > 0) && (
+            {page !== 'settings' && (batch || runs.length > 0) && (
               <div className="run-context">
                 <div className="run-context-label">
-                  <span>Active run</span>
+                  {batch && <span className="run-context-caption">Active run</span>}
                   <strong>{batch?.label ?? 'Choose a saved run'}</strong>
-                  {batch && <span className="source-badge" data-source={batch.source}>{batch.source === 'demo' ? 'Demo data' : 'Uploaded files'}</span>}
-                  {currentRun && <time dateTime={currentRun.as_of_date}>{formatDate(currentRun.as_of_date)}</time>}
+                  {batch && (
+                    <span className="run-context-meta">
+                      {batch.source === 'demo' ? 'Demo data' : 'File upload'}
+                      {currentRun && <> · <time dateTime={currentRun.as_of_date}>{formatDate(currentRun.as_of_date)}</time></>}
+                    </span>
+                  )}
                   {batch && !currentRun && <span className="source-badge">Session only</span>}
                 </div>
                 {runs.length > 0 && (
@@ -331,7 +349,10 @@ export default function App() {
             {page === 'bank' && (
               <>
                 <section className="dashboard-panel workspace-workbench" aria-labelledby="bank-upload-title">
-                  <header className="panel-heading"><div><h2 id="bank-upload-title">Upload reconciliation files</h2><p>Use files that cover the same reconciliation period.</p></div></header>
+                  <header className="panel-heading"><div><h2 id="bank-upload-title">Upload reconciliation files</h2><p>Use files that cover the same reconciliation period.</p></div>
+                    <button type="button" className="text-action" onClick={() => setTourOpen(true)}>Watch demo <ArrowRight size={15} /></button>
+                  </header>
+                  {tourOpen && <ReconciliationTour onFinish={() => setTourOpen(false)} />}
                   <UploadForm {...upload} workspace />
                 </section>
                 {batch && <SourceDocuments title="Bank statement sources" documents={batch.documents.filter(({ doc_type }) => doc_type === 'BANK_STATEMENT')} />}

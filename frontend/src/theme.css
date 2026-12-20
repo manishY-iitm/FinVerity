@@ -78,7 +78,7 @@
 :root:not([data-theme="light"]) .hover\:bg-emerald-800:hover { background-color: #0d553e; }
 :root:not([data-theme="light"]) .bg-rose-600 { background-color: #b32c43; }
 
-.workspace-header, .workspace-sidebar, .dashboard-panel, .metric-grid, .dashboard-button, .health-button,
+.workspace-header, .workspace-sidebar, .dashboard-panel, .metric-grid, .dashboard-button,
 .mobile-workspace-nav, .enterprise-controls :is(input, select), .run-context select, .upload-run-name input,
 .mobile-sort select, .review-note textarea, .override-line :is(input, select) { background-color: var(--surface); }
 .workspace-crumb strong, .workspace-brand, .workspace-header .icon-button, .dashboard-button, .upload-run-name,
@@ -86,7 +86,8 @@
   color: var(--ink);
 }
 .dashboard-button { border-color: var(--border); }
-.dashboard-button:hover:not(:disabled), .health-button:hover, .nav-group a:hover, .workspace-table tbody tr:hover,
+.health-button:hover { background: var(--lift); }
+.dashboard-button:hover:not(:disabled), .nav-group a:hover, .workspace-table tbody tr:hover,
 .candidate-list summary:hover, .candidate-list details[open] summary, .invoice-evidence, .mobile-record:hover {
   color: var(--ink); background-color: var(--lift); border-color: var(--border);
 }

@@ -83,6 +83,22 @@
 
 - [x] Restored the original black and orange landing page and applied its palette to the workspace. Dark is the default with a saved light option. Checked all nine routes and the landing page in both settings.
 
+- [x] Linked landing hero and workflow with scroll-driven particles, glow and invoice motion. Checked reverse scrolling, keyboard navigation, pause and reduced motion.
+
+- [x] Softened selected sidebar items and verified contrast in both themes.
+
+- [x] Added soft workflow tab transitions and preserved the invoice flip across steps. Verified keyboard, rapid switching, and reduced motion.
+
+- [x] Synced the draft step with the other workflow flips and checked invoice-to-draft switching in Edge.
+
+- [x] Added a first-visit animated sample walkthrough to Start reconciliation. Verified automatic completion, skip, replay, reduced motion and repeat visits.
+
+- [x] Styled the workspace scrollbar and simplified the header connection indicator. Verified light and dark themes and connection retry.
+
+- [x] Refined the workspace run selector, record selection, invoice filters, and empty states. Direct links to data pages now open the latest saved run. Verified responsive views and the workspace search label.
+
+- [x] Replaced the uploaded-files badge with plain run metadata and reduced the live header status to an icon. Verified the offline label and connection retry.
+
 ## BLOCKERS / CONTRACT REQUESTS
 
 - Codex: New source preview and correction, period rollover, import mapping, assignment, report and pilot sign-in screens await frontend ownership approval or contributor wiring. The API is ready to integrate. Source page locations are available for confidently identified PDF text pages. Scanned-page coordinates still require the document intelligence pipeline.

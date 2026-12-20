@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   ChartNoAxesCombined, ChevronRight, ClipboardList, History, Landmark, LayoutDashboard,
-  Bell, ListChecks, Menu, Plus, Search, Settings, MessageSquareText, ShieldCheck, TriangleAlert, X,
+  Bell, ListChecks, Menu, Plus, Search, Settings, MessageSquareText, ShieldCheck, TriangleAlert, Wifi, WifiOff, X,
 } from 'lucide-react';
 import type { RunPeriod } from '../lib/overview';
 import type { WorkspacePage } from '../lib/workspace';
@@ -80,8 +80,8 @@ export function WorkspaceSidebar({ page }: { page: WorkspacePage }) {
 
 const healthLabels = {
   checking: 'Connecting',
-  live: 'API connected',
-  offline: 'API offline',
+  live: 'Service available',
+  offline: 'Offline',
 };
 
 export function Header({ page, health, onRefresh, onSearch, period, onPeriod, onNew, busy }: {
@@ -129,7 +129,7 @@ export function Header({ page, health, onRefresh, onSearch, period, onPeriod, on
         <strong>{pageNames.get(page)}</strong>
       </div>
       <div className="header-actions">
-        <button type="button" className="dashboard-button header-search" onClick={onSearch} aria-label="Search workspace"><Search size={16} /><span>Search workspace</span><kbd>Ctrl K</kbd></button>
+        <button type="button" className="dashboard-button header-search" onClick={onSearch} aria-label="Search workspace" aria-keyshortcuts="Control+k Meta+k" title="Search workspace (Ctrl+K or ⌘K)"><Search size={16} aria-hidden="true" /><span>Search workspace</span></button>
         <label className="header-period"><span className="sr-only">Saved run date range</span>
           <select value={period} onChange={(event) => onPeriod(event.target.value as RunPeriod)} title="Filter saved runs and payment comparisons">
             <option value="all">All run dates</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last year</option>
@@ -137,10 +137,10 @@ export function Header({ page, health, onRefresh, onSearch, period, onPeriod, on
         </label>
         <a href="#audit" className="icon-button header-activity" aria-label="Open recent activity"><Bell size={18} /></a>
         {page !== 'overview' && page !== 'bank' && <button type="button" className="dashboard-button primary-button header-new" onClick={onNew} disabled={busy} aria-label="New run"><Plus size={17} /><span>New run</span></button>}
-      <button className="health-button" data-health={health} aria-label={`${healthLabels[health]}. Check API connection`} type="button" onClick={onRefresh}>
-        <span className="health-dot" aria-hidden="true" />
-        <span role="status">{healthLabels[health]}</span>
-      </button>
+        <button className="health-button" data-health={health} aria-label={`${healthLabels[health]}. Check connection`} title={`${healthLabels[health]} · Check connection`} type="button" onClick={onRefresh}>
+          {health === 'offline' ? <WifiOff size={15} aria-hidden="true" /> : <Wifi size={15} aria-hidden="true" />}
+          <span role="status" className={health === 'live' ? 'sr-only' : undefined}>{healthLabels[health]}</span>
+        </button>
       </div>
       <div id="mobile-workspace-nav" className="mobile-workspace-nav" hidden={!menuOpen}>
         <WorkspaceLinks page={page} onNavigate={() => setMenuOpen(false)} />
