@@ -149,6 +149,7 @@ export function UploadModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      data-lenis-prevent
       role="dialog"
       aria-modal="true"
       aria-labelledby="upload-modal-title"
@@ -162,7 +163,7 @@ export function UploadModal({
 
       <form
         onSubmit={handleSubmit}
-        className="animate-modal-in relative z-10 w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-2xl"
+        className="animate-modal-in relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white shadow-2xl"
       >
         <div className="flex items-start justify-between border-b border-slate-200 px-5 py-4">
           <div>
@@ -170,14 +171,14 @@ export function UploadModal({
               Upload Reconciliation Files
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              Files are sent to <span className="font-mono text-[11px]">POST /api/reconcile</span>{' '}
-              for deterministic matching.
+              Add one invoice register and one bank statement.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
+            data-dialog-focus
             aria-label="Close upload modal"
             className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
           >
@@ -188,7 +189,7 @@ export function UploadModal({
         <div className="space-y-4 px-5 py-5">
           <FileDropZone
             id="invoices-file-input"
-            label="Invoices File (invoices_file)"
+            label="Invoice register"
             hint="JSON, CSV, PDF, PNG, JPEG, or WebP · max 5 MiB / 250 rows"
             accept=".json,.csv,.pdf,.png,.jpg,.jpeg,.webp"
             file={invoicesFile}
@@ -198,7 +199,7 @@ export function UploadModal({
 
           <FileDropZone
             id="bank-file-input"
-            label="Bank Statement File (bank_file)"
+            label="Bank statement"
             hint="CSV, JSON, PDF, PNG, JPEG, or WebP · max 5 MiB / 250 rows"
             accept=".csv,.json,.pdf,.png,.jpg,.jpeg,.webp"
             file={bankFile}

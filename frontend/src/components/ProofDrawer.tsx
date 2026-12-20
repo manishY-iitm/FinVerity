@@ -54,6 +54,7 @@ export function ProofDrawer({ record, onClose }: ProofDrawerProps) {
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end"
+      data-lenis-prevent
       role="dialog"
       aria-modal="true"
       aria-labelledby="proof-drawer-title"
@@ -98,6 +99,7 @@ export function ProofDrawer({ record, onClose }: ProofDrawerProps) {
           <button
             type="button"
             onClick={onClose}
+            data-dialog-focus
             aria-label="Close proof drawer"
             className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
           >
@@ -106,9 +108,9 @@ export function ProofDrawer({ record, onClose }: ProofDrawerProps) {
         </header>
 
         {/* Scrollable proof content */}
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+        <div className="flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-5">
           {/* Amount summary strip */}
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 gap-2.5 min-[400px]:grid-cols-3">
             <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
               <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
                 Expected

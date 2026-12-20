@@ -81,7 +81,7 @@ export function ReconciliationTable({
 
   if (rows.length === 0) {
     return (
-      <section className="flex flex-col items-center justify-center rounded-xl border border-slate-200/90 bg-white px-6 py-16 text-center shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+      <section className="flex flex-col items-center justify-center border-t border-slate-200/80 px-6 py-12 text-center">
         <div className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-500">
           <SearchX className="h-5 w-5" />
         </div>
@@ -107,10 +107,55 @@ export function ReconciliationTable({
   return (
     <section
       aria-label="Reconciliation ledger table"
-      className="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+      className="ledger-records"
     >
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[920px] border-collapse text-left">
+      <div className="mobile-ledger">
+        <div className="mobile-sort">
+          <label htmlFor="mobile-ledger-sort">Sort by</label>
+          <select
+            id="mobile-ledger-sort"
+            value={sortKey}
+            onChange={(event) => handleSort(event.target.value as SortKey)}
+          >
+            <option value="status">Status</option>
+            <option value="buyer">Buyer</option>
+            <option value="expected">Expected</option>
+            <option value="received">Received</option>
+            <option value="variance">Variance</option>
+            <option value="overdue">Age / MSME</option>
+          </select>
+          <button className="dashboard-button" type="button" aria-label={`Sort ${sortDir === 'asc' ? 'descending' : 'ascending'}`} onClick={() => handleSort(sortKey)}>
+            {sortDir === 'asc' ? <ArrowUp size={16} /> : <ArrowDown size={16} />}
+          </button>
+        </div>
+        <ul className="mobile-records">
+          {sortedRows.map((row) => {
+            const meta = getStatusMeta(row.status);
+            const buyer = row.buyer_name || 'Unknown Counterparty';
+            return (
+              <li key={row.result_id}>
+                <button type="button" className="mobile-record" aria-label={`Open proof drawer for ${buyer}`} onClick={() => onSelectRow(row)}>
+                  <span className="mobile-record-heading">
+                    <span><strong>{buyer}</strong><small>{row.invoice_ids.join(', ') || 'No invoice'}</small></span>
+                    <ChevronRight size={17} aria-hidden="true" />
+                  </span>
+                  <span className="mobile-record-tags">
+                    <span className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${meta.badgeClass}`}>{meta.label}</span>
+                    {isMsmeOverdue(row.days_overdue) && <span className="mobile-alert">45d+ MSME alert</span>}
+                  </span>
+                  <span className="mobile-amounts">
+                    <span><small>Expected</small><strong>{formatINR(row.amount_expected)}</strong></span>
+                    <span><small>Received</small><strong>{formatINR(row.amount_received)}</strong></span>
+                    <span><small>Variance</small><strong>{formatINR(row.variance_amount)}</strong></span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      <div className="desktop-ledger overflow-x-auto" data-lenis-prevent>
+        <table aria-label="Reconciliation records" className="w-full min-w-[960px] border-collapse text-left">
           <thead>
             <tr className="border-b border-slate-200/90 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               <th className="py-3 pl-4 pr-3">
@@ -189,16 +234,10 @@ export function ReconciliationTable({
               return (
                 <tr
                   key={row.result_id}
-                  onClick={() => onSelectRow(row)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onSelectRow(row);
-                    }
+                  onClick={(event) => {
+                    event.currentTarget.querySelector('button')?.focus({ preventScroll: true });
+                    onSelectRow(row);
                   }}
-                  tabIndex={0}
-                  role="button"
-                  aria-label={`Open proof drawer for ${row.buyer_name || 'Unknown Counterparty'}`}
                   className={`group cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500/40 ${
                     isSelected
                       ? 'bg-indigo-50/70 hover:bg-indigo-50'
@@ -206,7 +245,17 @@ export function ReconciliationTable({
                   }`}
                 >
                   <td className="max-w-[220px] py-3 pl-4 pr-3">
-                    <div className="truncate font-medium text-slate-900">{row.buyer_name || 'Unknown Counterparty'}</div>
+                    <button
+                      type="button"
+                      aria-label={`Open proof drawer for ${row.buyer_name || 'Unknown Counterparty'}`}
+                      className="block max-w-full truncate text-left font-semibold text-slate-900 hover:text-violet-700"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onSelectRow(row);
+                      }}
+                    >
+                      {row.buyer_name || 'Unknown Counterparty'}
+                    </button>
                     <div className="mt-0.5 truncate font-mono text-[11px] text-slate-500">
                       {row.gstin || 'No GSTIN'}
                     </div>
@@ -242,7 +291,7 @@ export function ReconciliationTable({
                         <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
                         {meta.label}
                       </span>
-                      <span className="pl-1 text-[11px] text-slate-400 tabular-nums">
+                      <span className="pl-1 text-[11px] text-slate-500 tabular-nums">
                         {formatConfidence(row.confidence)} confidence
                       </span>
                     </div>

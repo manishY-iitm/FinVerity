@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Lenis from 'lenis';
+import 'lenis/dist/lenis.css';
 import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
 import {
   ReconcileResponse,
@@ -14,6 +16,7 @@ import {
 import { downloadCsv } from './lib/csv';
 import { isMsmeOverdue } from './lib/format';
 import { Header } from './components/Header';
+import { DashboardHero } from './components/DashboardHero';
 import { KpiCards } from './components/KpiCards';
 import { BreakdownChart } from './components/BreakdownChart';
 import { FilterToolbar } from './components/FilterToolbar';
@@ -22,29 +25,12 @@ import { ProofDrawer } from './components/ProofDrawer';
 import { UploadModal } from './components/UploadModal';
 import { EmptyState } from './components/EmptyState';
 
-function LoadingSkeleton() {
+function LoadingBatch() {
   return (
-    <div className="space-y-4" aria-label="Loading reconciliation data">
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <div
-            key={i}
-            className="h-28 animate-pulse rounded-xl border border-slate-200 bg-white p-4"
-          >
-            <div className="h-3 w-24 rounded bg-slate-200" />
-            <div className="mt-3 h-7 w-36 rounded bg-slate-200" />
-            <div className="mt-3 h-3 w-40 rounded bg-slate-100" />
-          </div>
-        ))}
-      </div>
-      <div className="h-56 animate-pulse rounded-xl border border-slate-200 bg-white p-4" />
-      <div className="h-80 animate-pulse rounded-xl border border-slate-200 bg-white p-4">
-        <div className="flex h-full items-center justify-center gap-2 text-sm text-slate-500">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          Running deterministic reconciliation…
-        </div>
-      </div>
-    </div>
+    <section className="dashboard-panel batch-loading" role="status">
+      <Loader2 size={21} className="animate-spin" aria-hidden="true" />
+      <span>Reconciling invoices and bank credits…</span>
+    </section>
   );
 }
 
@@ -63,6 +49,46 @@ export default function App() {
   const [msmeOnly, setMsmeOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRecord, setSelectedRecord] = useState<ReconciliationResult | null>(null);
+
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  const ledgerRef = useRef<HTMLElement>(null);
+  const hasOpenDialog = isUploadModalOpen || selectedRecord !== null;
+
+  useEffect(() => {
+    const motion = window.matchMedia('(prefers-reduced-motion: no-preference) and (any-pointer: fine)');
+    let lenis: Lenis | undefined;
+
+    const syncScrollPreference = () => {
+      lenis?.destroy();
+      lenis = motion.matches ? new Lenis({ autoRaf: true, syncTouch: false, lerp: 0.16 }) : undefined;
+    };
+
+    syncScrollPreference();
+    motion.addEventListener('change', syncScrollPreference);
+    return () => {
+      motion.removeEventListener('change', syncScrollPreference);
+      lenis?.destroy();
+    };
+  }, []);
+
+  useEffect(() => {
+    const workspace = workspaceRef.current;
+    if (!hasOpenDialog || !workspace) return;
+
+    const previousFocus = document.activeElement;
+    const previousOverflow = document.documentElement.style.overflow;
+    workspace.inert = true;
+    document.documentElement.style.overflow = 'hidden';
+    document.querySelector<HTMLElement>('[data-dialog-focus]')?.focus({ preventScroll: true });
+
+    return () => {
+      workspace.inert = false;
+      document.documentElement.style.overflow = previousOverflow;
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+        previousFocus.focus({ preventScroll: true });
+      }
+    };
+  }, [hasOpenDialog]);
 
   const refreshHealth = useCallback(async () => {
     setHealthStatus('checking');
@@ -148,7 +174,7 @@ export default function App() {
   );
 
   const amountByStatus = useMemo(() => {
-    const totals: Record<string, number> = {};
+    const totals: Partial<Record<ReconciliationStatus, number>> = {};
     for (const row of results) {
       const amt = row.amount_expected > 0 ? row.amount_expected : row.amount_received;
       totals[row.status] = (totals[row.status] ?? 0) + amt;
@@ -193,133 +219,106 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F6F7F9] text-slate-900">
-      <Header
-        healthStatus={healthStatus}
-        onRefreshHealth={() => void refreshHealth()}
-        onLoadDemo={() => void handleLoadDemo()}
-        onOpenUpload={() => {
-          setUploadError(null);
-          setIsUploadModalOpen(true);
-        }}
-        isLoadingDemo={isLoadingDemo}
-        hasData={Boolean(data)}
-        apiBaseUrl={API_BASE_URL}
-      />
-
-      <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-5 sm:px-6 lg:px-8">
-        {/* Global status banners */}
-        {bannerError ? (
-          <div
-            role="alert"
-            className="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
-          >
-            <div className="flex items-start gap-2">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-              <span>{bannerError}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setBannerError(null)}
-              aria-label="Dismiss error"
-              className="rounded p-0.5 text-rose-500 hover:bg-rose-100 hover:text-rose-800"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        ) : null}
-
-        {bannerSuccess ? (
-          <div
-            role="status"
-            className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800"
-          >
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-              <span>{bannerSuccess}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setBannerSuccess(null)}
-              aria-label="Dismiss notification"
-              className="rounded p-0.5 text-emerald-600 hover:bg-emerald-100"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        ) : null}
-
-        {/* Active batch heading */}
-        {data && batchLabel ? (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h1 className="text-base font-semibold tracking-tight text-slate-900">
-                Reconciliation Overview
-              </h1>
-              <p className="text-xs text-slate-500">
-                Active batch: <span className="font-medium text-slate-700">{batchLabel}</span> ·
-                Click any row for math proof &amp; follow-up draft
-              </p>
-            </div>
-          </div>
-        ) : null}
-
-        {!data && isLoadingDemo ? (
-          <LoadingSkeleton />
-        ) : !data ? (
-          <EmptyState
-            healthStatus={healthStatus}
+    <>
+      <div className="dashboard-app" ref={workspaceRef}>
+        <Header
+          healthStatus={healthStatus}
+          onRefreshHealth={() => void refreshHealth()}
+          hasData={Boolean(data)}
+        />
+        <main id="overview" className="dashboard-main">
+          <DashboardHero
+            batchLabel={batchLabel}
+            busy={isLoadingDemo || isUploading}
+            isLoadingDemo={isLoadingDemo}
             onLoadDemo={() => void handleLoadDemo()}
             onOpenUpload={() => {
               setUploadError(null);
               setIsUploadModalOpen(true);
             }}
-            onRefreshHealth={() => void refreshHealth()}
-            isLoadingDemo={isLoadingDemo}
-            apiBaseUrl={API_BASE_URL}
           />
-        ) : (
-          <>
-            <KpiCards
-              summary={data.summary}
-              totalRows={results.length}
-              msmeAlertCount={msmeCount}
-            />
+          {healthStatus === 'offline' && (
+            <div role="status" className="connection-banner">
+              <AlertCircle size={17} aria-hidden="true" />
+              <p><strong>Backend offline.</strong> Start the API at <code>{API_BASE_URL}</code> to run a batch.</p>
+              <button type="button" onClick={() => void refreshHealth()}>Retry</button>
+            </div>
+          )}
+          {bannerError && (
+            <div role="alert" className="batch-notice batch-error">
+              <AlertCircle size={17} aria-hidden="true" />
+              <span>{bannerError}</span>
+              <button type="button" onClick={() => setBannerError(null)} aria-label="Dismiss error">
+                <X size={16} />
+              </button>
+            </div>
+          )}
+          {bannerSuccess && (
+            <div role="status" className="batch-notice batch-success">
+              <CheckCircle2 size={17} aria-hidden="true" />
+              <span>{bannerSuccess}</span>
+              <button type="button" onClick={() => setBannerSuccess(null)} aria-label="Dismiss notification">
+                <X size={16} />
+              </button>
+            </div>
+          )}
+          {!data && isLoadingDemo ? (
+            <LoadingBatch />
+          ) : !data ? (
+            <EmptyState />
+          ) : (
+            <>
+              <section className="dashboard-section" aria-labelledby="batch-heading" aria-busy={isLoadingDemo}>
+                <div className="section-heading">
+                  <h2 id="batch-heading">Batch overview</h2>
+                  <p>{results.length} reconciliation {results.length === 1 ? 'record' : 'records'}</p>
+                </div>
+                <KpiCards summary={data.summary} totalRows={results.length} />
+                <BreakdownChart
+                  summary={data.summary}
+                  amountByStatus={amountByStatus}
+                  selectedStatus={selectedStatus}
+                  onSelectStatus={setSelectedStatus}
+                  msmeCount={msmeCount}
+                  onReviewOverdue={() => {
+                    handleClearFilters();
+                    setMsmeOnly(true);
+                    ledgerRef.current?.scrollIntoView();
+                    ledgerRef.current?.focus({ preventScroll: true });
+                  }}
+                />
+              </section>
 
-            <BreakdownChart
-              breakdown={data.summary.status_breakdown}
-              amountByStatus={amountByStatus}
-              selectedStatus={selectedStatus}
-              onSelectStatus={setSelectedStatus}
-              totalInvoiced={data.summary.total_invoiced}
-              totalReceived={data.summary.total_received}
-            />
-
-            <FilterToolbar
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              selectedStatus={selectedStatus}
-              onSelectStatus={setSelectedStatus}
-              breakdown={data.summary.status_breakdown}
-              totalCount={results.length}
-              filteredCount={filteredRows.length}
-              onExportCsv={() => downloadCsv(filteredRows)}
-              msmeOnly={msmeOnly}
-              onToggleMsmeOnly={() => setMsmeOnly((prev) => !prev)}
-              msmeCount={msmeCount}
-            />
-
-            <ReconciliationTable
-              rows={filteredRows}
-              selectedResultId={selectedRecord?.result_id ?? null}
-              onSelectRow={setSelectedRecord}
-              hasActiveFilters={hasActiveFilters}
-              onClearFilters={handleClearFilters}
-            />
-          </>
-        )}
-      </main>
-
+              <section id="ledger" className="dashboard-panel ledger-panel" ref={ledgerRef} tabIndex={-1} aria-labelledby="ledger-heading">
+                <div className="section-heading ledger-heading">
+                  <h2 id="ledger-heading">Reconciliation ledger</h2>
+                  <p>Open a record to review its match details and draft a follow-up.</p>
+                </div>
+                <FilterToolbar
+                  searchQuery={searchQuery}
+                  onSearchChange={setSearchQuery}
+                  selectedStatus={selectedStatus}
+                  onSelectStatus={setSelectedStatus}
+                  breakdown={data.summary.status_breakdown}
+                  totalCount={results.length}
+                  filteredCount={filteredRows.length}
+                  onExportCsv={() => downloadCsv(filteredRows)}
+                  msmeOnly={msmeOnly}
+                  onToggleMsmeOnly={() => setMsmeOnly((prev) => !prev)}
+                  msmeCount={msmeCount}
+                />
+                <ReconciliationTable
+                  rows={filteredRows}
+                  selectedResultId={selectedRecord?.result_id ?? null}
+                  onSelectRow={setSelectedRecord}
+                  hasActiveFilters={hasActiveFilters}
+                  onClearFilters={handleClearFilters}
+                />
+              </section>
+            </>
+          )}
+        </main>
+      </div>
       <ProofDrawer
         record={selectedRecord}
         onClose={() => setSelectedRecord(null)}
@@ -332,6 +331,6 @@ export default function App() {
         isSubmitting={isUploading}
         error={uploadError}
       />
-    </div>
+    </>
   );
 }
