@@ -1,12 +1,12 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { ArrowRight, BadgeCheck, FileText, Landmark, Search, Wallet } from 'lucide-react';
-import { ledgerTotals, paiseToINR } from '../lib/allocation';
+import { allocationOverview } from '../lib/overview';
+import { discrepancyDetails, ledgerTotals, paiseToINR } from '../lib/allocation';
 import { formatDate } from '../lib/format';
 import type { AllocationData } from '../lib/useAllocationLedger';
 import type { AllocationLedger, CandidateReview } from '../types/allocation';
 import type { DocumentRecord } from '../types/contract';
 import { AllocationCandidates } from './AllocationCandidates';
-import { SourceDocuments } from './WorkspacePanels';
 
 const scopes = [
   { key: 'all', label: 'Bank transactions' },
@@ -16,15 +16,16 @@ const scopes = [
   { key: 'review', label: 'Review candidates' },
 ] as const;
 
-export function AllocationWorkspace({ data, documents, initial, onReview, onReload }: {
+export function AllocationWorkspace({ data, documents, initial, initialQuery, onReview, onReload }: {
   data: AllocationData;
   documents: DocumentRecord[];
   initial?: string | null;
+  initialQuery?: string | null;
   onReview: (id: string, payload: CandidateReview) => Promise<void>;
   onReload: () => void;
 }) {
   const [scope, setScope] = useState<typeof scopes[number]['key']>(initial === 'review' ? 'review' : 'all');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery ?? '');
   const [sort, setSort] = useState<'record' | 'amount' | 'unallocated'>('record');
   const ledger = data.ledger;
   const lookup = new Map(data.records.bank_transactions.map((record) => [record.txn_id, record]));
@@ -107,84 +108,13 @@ export function AllocationWorkspace({ data, documents, initial, onReview, onRelo
   );
 }
 
-export function AllocationInvoices({ data, documents }: { data: AllocationData; documents: DocumentRecord[] }) {
-  const [query, setQuery] = useState('');
-  const [outstanding, setOutstanding] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
-  const evidencePanel = useRef<HTMLDivElement>(null);
-  function showEvidence(id: string) {
-    if (selected === id) {
-      setSelected(null);
-    } else {
-      setSelected(id);
-      requestAnimationFrame(() => evidencePanel.current?.focus());
-    }
-  }
-  const lookup = new Map(data.records.invoices.map((invoice) => [invoice.invoice_id, invoice]));
-  const needle = query.trim().toLowerCase();
-  const visible = data.ledger.invoices.filter((balance) =>
-    (!outstanding || balance.remaining_paise > 0) &&
-    [balance.record_id, lookup.get(balance.record_id)?.buyer_name].some((value) => value?.toLowerCase().includes(needle)),
-  );
-  const selectedInvoice = selected ? lookup.get(selected) : undefined;
-  const source = documents.find(({ id }) => id === selectedInvoice?.document_id);
-  const selectedBalance = selected ? data.ledger.invoices.find(({ record_id }) => record_id === selected) : null;
-
-  return (
-    <>
-      <section className="dashboard-panel list-panel">
-        <header className="panel-heading"><div><h2>Invoice register</h2><p>Parsed invoices with confirmed allocations and outstanding balances.</p></div></header>
-        <div className="enterprise-controls">
-          <label className="workspace-search"><Search size={16} aria-hidden="true" /><span className="sr-only">Search invoices</span><input type="search" placeholder="Search invoice ID or buyer" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-          <label className="checkbox-label"><input type="checkbox" checked={outstanding} onChange={(event) => setOutstanding(event.target.checked)} /> Outstanding only</label>
-          <span className="results-count" role="status">{visible.length} of {data.ledger.invoices.length} invoices</span>
-        </div>
-        {visible.length > 0 ? (
-          <>
-          <div className="workspace-table-scroll allocation-primary-table" tabIndex={0} aria-label="Confirmed invoice balances table" role="region" data-lenis-prevent>
-            <table className="workspace-table allocation-table">
-              <thead><tr><th scope="col">Invoice</th><th scope="col">Buyer</th><th scope="col" className="amount-col">Gross</th><th scope="col" className="amount-col">Cash allocated</th><th scope="col" className="amount-col">Open balance</th></tr></thead>
-              <tbody>{visible.map((balance) => {
-                const record = lookup.get(balance.record_id);
-                return <tr key={balance.record_id}>
-                  <td><button className="table-action" type="button" aria-expanded={selected === balance.record_id} onClick={() => showEvidence(balance.record_id)}>{balance.record_id}</button><small>Due {formatDate(record?.due_date)}</small></td>
-                  <td>{record?.buyer_name ?? '—'}</td><td className="amount-col">{paiseToINR(balance.original_paise)}</td><td className="amount-col">{paiseToINR(balance.cash_allocated_paise)}</td><td className="amount-col">{paiseToINR(balance.remaining_paise)}</td>
-                </tr>;
-              })}</tbody>
-            </table>
-          </div>
-          <ul className="allocation-mobile-items" aria-label="Invoice balances">
-            {visible.map((balance) => {
-              const record = lookup.get(balance.record_id);
-              return <li key={balance.record_id}>
-                <button className="table-action" type="button" aria-expanded={selected === balance.record_id} onClick={() => showEvidence(balance.record_id)}>{balance.record_id}</button>
-                <p>{record?.buyer_name ?? 'Unknown buyer'} · Due {formatDate(record?.due_date)}</p>
-                <dl>
-                  <div><dt>Gross</dt><dd>{paiseToINR(balance.original_paise)}</dd></div>
-                  <div><dt>Cash allocated</dt><dd>{paiseToINR(balance.cash_allocated_paise)}</dd></div>
-                  <div><dt>Open balance</dt><dd>{paiseToINR(balance.remaining_paise)}</dd></div>
-                </dl>
-              </li>;
-            })}
-          </ul>
-          </>
-        ) : <p className="table-note">No invoices match these filters.</p>}
-        {selectedBalance && (
-          <div className="invoice-evidence" role="region" tabIndex={-1} ref={evidencePanel} aria-label={`Invoice ${selectedBalance.record_id} details`}>
-            <h3>{selectedBalance.record_id}</h3>
-            <p>Approved noncash adjustments: <strong>{paiseToINR(selectedBalance.adjustment_paise)}</strong></p>
-            {source && <p>Source file: <strong>{source.original_name}</strong></p>}
-            <a className="text-action" href={`#follow-ups?record=${encodeURIComponent(selectedBalance.record_id)}`}>Find follow-up record <ArrowRight size={15} /></a>
-          </div>
-        )}
-      </section>
-      <SourceDocuments title="Invoice source files" documents={documents.filter(({ doc_type }) => doc_type === 'INVOICE_FILE')} />
-    </>
-  );
-}
-
 export function AllocationOverview({ ledger }: { ledger: AllocationLedger }) {
   const totals = ledgerTotals(ledger);
+  const operational = allocationOverview(ledger);
+  const cashShare = totals.received ? Math.round(totals.confirmed * 100 / totals.received) : 0;
+  const priorities = [...ledger.discrepancies].filter(({ code }) =>
+    ['PARTIAL_PAYMENT', 'MISSING_INVOICE', 'OVERDUE_INVOICE', 'DUPLICATE_TRANSACTION', 'AMBIGUOUS_MATCH'].includes(code)
+  ).sort((a, b) => b.amount_paise - a.amount_paise).slice(0, 3);
   const cards = [
     { label: 'Total invoiced', value: totals.invoiced, Icon: FileText, color: 'green' },
     { label: 'Bank credits', value: totals.received, Icon: Landmark, color: 'blue' },
@@ -202,9 +132,14 @@ export function AllocationOverview({ ledger }: { ledger: AllocationLedger }) {
       <div className="breakdown-grid">
         <section className="dashboard-panel analytics-panel">
           <div className="section-heading"><h2>Cash allocation</h2><p>Allocation is based on the confirmed settlement ledger.</p></div>
+          {totals.received > 0 && <div className="allocation-proportion">
+            <p><strong>{cashShare}%</strong> of bank credits allocated</p>
+            <div role="meter" aria-label="Share of bank credits allocated" aria-valuenow={cashShare} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${cashShare}%` }} /></div>
+          </div>}
           <dl className="review-list">
             <div><dt>Confirmed allocations</dt><dd>{ledger.allocations.length}</dd></div>
             <div><dt>Unallocated bank credits</dt><dd>{paiseToINR(totals.unallocated)}</dd></div>
+            <div><dt>Fully matched transactions</dt><dd>{operational.matchRate === null ? '—' : `${operational.matchRate}%`}</dd></div>
           </dl>
           <a className="text-action" href="#reconciliation">Open allocation ledger <ArrowRight size={15} /></a>
         </section>
@@ -212,8 +147,14 @@ export function AllocationOverview({ ledger }: { ledger: AllocationLedger }) {
           <div className="section-heading"><h2>Review queue</h2><p>Pending candidates don’t contribute to confirmed cash.</p></div>
           <dl className="review-list">
             <div><dt>Pending candidates</dt><dd>{pending}</dd></div>
-            <div><dt>Investigation findings</dt><dd>{ledger.discrepancies.length}</dd></div>
+            <div><dt>Transactions with unallocated cash</dt><dd>{operational.unmatched}</dd></div>
+            <div><dt>Recorded short payments</dt><dd>{paiseToINR(operational.shortPayment)}</dd></div>
           </dl>
+          {priorities.length > 0 && <ul className="priority-list" aria-label="Priority discrepancies">{priorities.map((item) => (
+            <li key={`${item.record_id}:${item.code}`}>
+              <a href={`#exceptions?record=${encodeURIComponent(item.record_id)}`}><span>{discrepancyDetails[item.code].label}<small>{item.record_id}</small></span><strong>{paiseToINR(item.amount_paise)}</strong></a>
+            </li>
+          ))}</ul>}
           <a className="text-action" href="#reconciliation?scope=review">Review candidates <ArrowRight size={15} /></a>
         </section>
       </div>

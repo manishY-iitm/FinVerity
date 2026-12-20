@@ -1,3 +1,4 @@
+import { requireLists } from './responseShape';
 import type { AllocationLedger, CandidateReview, Investigation, ParsedRecords } from '../types/allocation';
 
 import {
@@ -208,16 +209,19 @@ export function getRunExportCsv(runId: string, ledgerView = false): Promise<Blob
 }
 
 
-export function getAllocationLedger(runId: string): Promise<AllocationLedger> {
-  return requestJson(`/api/v2/runs/${encodeURIComponent(runId)}/ledger`);
+export async function getAllocationLedger(runId: string): Promise<AllocationLedger> {
+  const data = await requestJson<unknown>(`/api/v2/runs/${encodeURIComponent(runId)}/ledger`);
+  return requireLists(data, 'allocation ledger', ['invoices', 'transactions', 'matches', 'allocations', 'discrepancies']);
 }
 
-export function getParsedRecords(runId: string): Promise<ParsedRecords> {
-  return requestJson(`/api/v2/runs/${encodeURIComponent(runId)}/records`);
+export async function getParsedRecords(runId: string): Promise<ParsedRecords> {
+  const data = await requestJson<unknown>(`/api/v2/runs/${encodeURIComponent(runId)}/records`);
+  return requireLists(data, 'source records', ['invoices', 'bank_transactions']);
 }
 
-export function getInvestigation(runId: string): Promise<Investigation> {
-  return requestJson(`/api/v2/runs/${encodeURIComponent(runId)}/investigation`);
+export async function getInvestigation(runId: string): Promise<Investigation> {
+  const data = await requestJson<unknown>(`/api/v2/runs/${encodeURIComponent(runId)}/investigation`);
+  return requireLists(data, 'investigation', ['recorded_discrepancies', 'items_requiring_review']);
 }
 
 export function submitCandidateReview(runId: string, candidateId: string, payload: CandidateReview): Promise<AllocationLedger> {

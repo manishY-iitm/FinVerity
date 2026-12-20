@@ -3,6 +3,7 @@ import { ChevronDown, Search } from 'lucide-react';
 import { discrepancyDetails, paiseToINR } from '../lib/allocation';
 import type { Discrepancy, Investigation } from '../types/allocation';
 import type { DocumentRecord } from '../types/contract';
+import type { AllocationData } from '../lib/useAllocationLedger';
 import { EvidenceList } from './AllocationCandidates';
 
 const scopes = [
@@ -13,13 +14,15 @@ const scopes = [
   { value: 'review', label: 'Requires review' },
 ] as const;
 
-export function InvestigationWorkspace({ investigation, documents, initial }: {
+export function InvestigationWorkspace({ investigation, data, documents, initial, initialRecord }: {
   investigation: Investigation;
+  data: AllocationData;
   documents: DocumentRecord[];
   initial?: string | null;
+  initialRecord?: string | null;
 }) {
   const [scope, setScope] = useState<typeof scopes[number]['value']>(initial === 'short' || initial === 'missing' || initial === 'overdue' || initial === 'review' ? initial : 'all');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialRecord ?? '');
   const [minAmount, setMinAmount] = useState('');
   const flagged = investigation.items_requiring_review.map((item) => ({ item, requiresReview: true }));
   const recorded = investigation.recorded_discrepancies.map((item) => ({ item, requiresReview: false }));
@@ -54,7 +57,15 @@ export function InvestigationWorkspace({ investigation, documents, initial }: {
       </div>
       {!visible.length && <p className="table-note">No findings match this view.</p>}
       <div className="candidate-list">
-        {visible.map(({ item, requiresReview }, index) => (
+        {visible.map(({ item, requiresReview }, index) => {
+          const invoiceRefs = item.evidence.filter(({record_type}) => record_type === 'invoice');
+          const invoiceRef = invoiceRefs.find(({record_id}) => record_id === item.record_id) ?? (invoiceRefs.length === 1 ? invoiceRefs[0] : null);
+          const bankRefs = item.evidence.filter(({record_type}) => record_type === 'bank_transaction');
+          const bankRef = bankRefs.find(({record_id}) => record_id === item.record_id) ?? (bankRefs.length === 1 ? bankRefs[0] : null);
+          const invoice = invoiceRef && data.ledger.invoices.find(({record_id}) => record_id === invoiceRef.record_id);
+          const bank = bankRef && data.ledger.transactions.find(({record_id}) => record_id === bankRef.record_id);
+          const cash = invoice?.cash_allocated_paise ?? bank?.original_paise;
+          return (
           <details key={`${item.code}:${item.record_id}:${index}`}>
             <summary>
               <span><strong>{discrepancyDetails[item.code].label}</strong><small>{item.record_id}</small></span>
@@ -64,12 +75,26 @@ export function InvestigationWorkspace({ investigation, documents, initial }: {
             </summary>
             <div className="candidate-detail">
               <p>{discrepancyDetails[item.code].explanation}</p>
+              <div className="comparison-detail">
+                <section><h3>Invoice record</h3><dl>
+                  <div><dt>Expected</dt><dd>{invoice ? paiseToINR(invoice.original_paise) : '—'}</dd></div>
+                  <div><dt>Approved adjustments</dt><dd>{invoice ? paiseToINR(invoice.adjustment_paise) : '—'}</dd></div>
+                </dl></section>
+                <section><h3>Payment evidence</h3><dl>
+                  <div><dt>{invoice ? 'Confirmed payment' : 'Bank credit'}</dt><dd>{cash !== undefined ? paiseToINR(cash) : '—'}</dd></div>
+                  <div className="detail-emphasis"><dt>Amount flagged</dt><dd>{paiseToINR(item.amount_paise)}</dd></div>
+                </dl></section>
+              </div>
               <h3>Source evidence</h3>
               <EvidenceList evidence={item.evidence} documents={documents} />
-              {requiresReview && <a className="text-action" href="#reconciliation?scope=review">Open settlement review</a>}
+              <div className="detail-actions">
+                {requiresReview && <a className="text-action" href="#reconciliation?scope=review">Open settlement review</a>}
+                <a className="text-action" href={`#follow-ups?record=${encodeURIComponent(item.record_id)}`}>Find follow-up record</a>
+              </div>
             </div>
           </details>
-        ))}
+        );
+        })}
       </div>
     </section>
   );

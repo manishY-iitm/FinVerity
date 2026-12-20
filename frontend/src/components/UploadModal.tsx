@@ -1,8 +1,8 @@
 import { useEffect, useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { FileSpreadsheet, FileText, LoaderCircle, Upload, X } from 'lucide-react';
+import { combineInvoiceFiles, MAX_DOCUMENT_BYTES } from '../lib/invoiceFiles';
 
-const maxBytes = 5 * 1024 * 1024;
 const formats = ['.csv', '.json', '.pdf', '.png', '.jpg', '.jpeg', '.webp'];
 
 interface UploadFormProps {
@@ -15,109 +15,132 @@ interface UploadFormProps {
   onFileChange: () => void;
 }
 
-function FileField({ label, file, accept, disabled, Icon, onChange }: {
+function ImagePreview({ file }: { file: File }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) return;
+    const next = URL.createObjectURL(file);
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [file]);
+  return url && <img className="local-image-preview" src={url} alt={`Selected document ${file.name}`} />;
+}
+
+function FileField({ label, files, accept, disabled, Icon, multiple, onChange }: {
   label: string;
-  file: File | null;
+  files: File[];
   accept: string[];
   disabled: boolean;
   Icon: typeof FileText;
-  onChange: (file: File | null) => void;
+  multiple?: boolean;
+  onChange: (files: File[]) => void;
 }) {
   const id = useId();
   const [dragging, setDragging] = useState(false);
+  const [preview, setPreview] = useState<File | null>(null);
+
+  function receive(next: File[]) {
+    if (!next.length || disabled) return;
+    setPreview(null);
+    const selected = multiple ? [...files, ...next] : next;
+    const unique = new Map(selected.map((file) => [`${file.name}:${file.size}:${file.lastModified}`, file]));
+    onChange([...unique.values()]);
+  }
 
   return (
     <div className="file-field">
-      <label
-        htmlFor={id}
-        className="upload-dropzone"
-        data-dragging={dragging}
+      <label htmlFor={id} className="upload-dropzone" data-dragging={dragging}
         onDragOver={(event) => { event.preventDefault(); if (!disabled) setDragging(true); }}
         onDragLeave={() => setDragging(false)}
-        onDrop={(event) => {
-          event.preventDefault();
-          setDragging(false);
-          const dropped = event.dataTransfer.files[0];
-          if (dropped && !disabled) onChange(dropped);
-        }}
+        onDrop={(event) => { event.preventDefault(); setDragging(false); receive(Array.from(event.dataTransfer.files)); }}
       >
         <span className="file-icon"><Icon size={21} aria-hidden="true" /></span>
-        <span className="file-copy">
-          <strong>{label}</strong>
-          <small>{file ? `${file.name} · ${(file.size / 1024).toFixed(1)} KB` : 'Choose a file or drag it here'}</small>
-        </span>
-        <span className="browse-label">{file ? 'Replace' : 'Browse'}</span>
-        <input
-          className="sr-only"
-          id={id}
-          type="file"
-          accept={accept.join(',')}
-          disabled={disabled}
-          onChange={(event) => {
-            const next = event.target.files?.[0];
-            if (next) onChange(next);
-            event.target.value = '';
-          }}
-        />
+        <span className="file-copy"><strong>{label}</strong><small>{multiple ? 'Choose files or drag them here' : 'Choose a file or drag it here'}</small></span>
+        <span className="browse-label">{files.length ? (multiple ? 'Add files' : 'Replace') : 'Browse'}</span>
+        <input className="sr-only" id={id} type="file" accept={accept.join(',')} multiple={multiple} disabled={disabled}
+          onChange={(event) => { receive(Array.from(event.target.files ?? [])); event.target.value = ''; }} />
       </label>
-      {file && <button type="button" className="text-action remove-file" disabled={disabled} onClick={() => onChange(null)} aria-label={`Remove ${label.toLowerCase()}`}>Remove</button>}
+      {files.length > 0 && (
+        <ul className="upload-file-list">
+          {files.map((file, index) => <li key={`${file.name}:${file.size}:${index}`}>
+            <span><strong>{file.name}</strong><small>{(file.size / 1024).toFixed(1)} KB · {disabled ? 'Selected for this request' : 'Ready'}</small></span>
+            {['image/png', 'image/jpeg', 'image/webp'].includes(file.type) && <button type="button" className="text-action" aria-expanded={preview === file} onClick={() => setPreview(preview === file ? null : file)}>Preview</button>}
+            <button type="button" className="icon-button" disabled={disabled} aria-label={`Remove ${file.name}`} onClick={() => {if (preview === file) setPreview(null); onChange(files.filter((_, item) => index !== item));}}><X size={15} /></button>
+          </li>)}
+        </ul>
+      )}
+      {preview && files.includes(preview) && <ImagePreview key={preview.name} file={preview} />}
     </div>
   );
 }
 
 export function UploadForm({ onSubmit, isSubmitting, disabled, supportsExcel, error, onCancel, onFileChange }: UploadFormProps) {
-  const [invoices, setInvoices] = useState<File | null>(null);
-  const [bank, setBank] = useState<File | null>(null);
+  const [invoices, setInvoices] = useState<File[]>([]);
+  const [bank, setBank] = useState<File[]>([]);
   const [label, setLabel] = useState('');
   const [validation, setValidation] = useState<string | null>(null);
+  const [preparing, setPreparing] = useState(false);
   const labelId = useId();
   const accepted = supportsExcel ? ['.xlsx', ...formats] : formats;
 
-  function selectFile(file: File | null, save: (value: File | null) => void) {
+  function choose(files: File[], save: (files: File[]) => void, invoiceField: boolean) {
     onFileChange();
     setValidation(null);
-    if (file && !accepted.some((extension) => file.name.toLowerCase().endsWith(extension))) {
-      setValidation('Choose a file in one of the supported formats.');
+    if (files.some((file) => !accepted.some((extension) => file.name.toLowerCase().endsWith(extension)))) {
+      setValidation('Choose files in one of the supported formats.');
       return;
     }
-    if (file && file.size > maxBytes) {
-      setValidation('Each file must be 5 MiB or smaller.');
+    if (files.some(({size}) => size === 0 || size > MAX_DOCUMENT_BYTES)) {
+      setValidation('Each file must contain data and be 5 MiB or smaller.');
       return;
     }
-    save(file);
+    if (!invoiceField && files.length > 1) {
+      setValidation('Choose one bank statement for this run.');
+      return;
+    }
+    if (files.length > 1 && !files.every(({name}) => name.toLowerCase().endsWith('.json'))) {
+      setValidation('Choose one invoice register, or several JSON registers to combine.');
+      return;
+    }
+    save(files);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!invoices || !bank || disabled) return;
+    if (!invoices.length || !bank[0] || disabled || preparing) return;
     if (label.trim() === 'Synthetic MSME Demo Batch') {
       setValidation('Choose a different name. This name is reserved for the demo run.');
       return;
     }
     setValidation(null);
-    if (await onSubmit(invoices, bank, label)) {
-      setInvoices(null);
-      setBank(null);
-      setLabel('');
+    setPreparing(true);
+    try {
+      const register = await combineInvoiceFiles(invoices);
+      if (await onSubmit(register, bank[0], label)) { setInvoices([]); setBank([]); setLabel(''); }
+    } catch (failure) {
+      setValidation(failure instanceof Error ? failure.message : 'Could not prepare the invoice files.');
+    } finally {
+      setPreparing(false);
     }
   }
 
   return (
     <form onSubmit={(event) => void submit(event)} className="bank-upload-form">
       <div className="upload-file-grid">
-        <FileField label="Invoice register" file={invoices} accept={accepted} disabled={disabled} Icon={FileText} onChange={(file) => selectFile(file, setInvoices)} />
-        <FileField label="Bank statement" file={bank} accept={accepted} disabled={disabled} Icon={FileSpreadsheet} onChange={(file) => selectFile(file, setBank)} />
+        <FileField label="Invoice register" files={invoices} accept={accepted} disabled={disabled || preparing} Icon={FileText} multiple onChange={(files) => choose(files, setInvoices, true)} />
+        <FileField label="Bank statement" files={bank} accept={accepted} disabled={disabled || preparing} Icon={FileSpreadsheet} onChange={(files) => choose(files, setBank, false)} />
       </div>
-      <p className="upload-formats">{supportsExcel && 'XLSX, '}CSV, JSON, PDF, PNG, JPEG or WebP. Up to 5 MiB per file.</p>
+      <p className="upload-formats">{supportsExcel && 'XLSX, '}CSV, JSON, PDF, PNG, JPEG or WebP. Up to 5 MiB per file. You can combine multiple JSON invoice registers in one run.</p>
       <label className="upload-run-name" htmlFor={labelId}>Run name <span>Optional</span>
-        <input id={labelId} type="text" maxLength={180} value={label} disabled={disabled} placeholder="e.g. December close" onChange={(event) => { setLabel(event.target.value); setValidation(null); }} />
+        <input id={labelId} type="text" maxLength={180} value={label} disabled={disabled || preparing} placeholder="e.g. December close" onChange={(event) => { setLabel(event.target.value); setValidation(null); }} />
       </label>
       {(validation || error) && <p className="inline-message" role="alert">{validation || error}</p>}
+      {isSubmitting && <p className="upload-progress" role="status"><LoaderCircle className="animate-spin" size={16} /> Waiting for the backend to process this run…</p>}
+      {!isSubmitting && preparing && <p className="upload-progress" role="status"><LoaderCircle className="animate-spin" size={16} /> Preparing the invoice register…</p>}
       <div className="upload-actions">
-        {onCancel && <button type="button" className="dashboard-button" disabled={disabled} onClick={onCancel}>Cancel</button>}
-        <button className="dashboard-button primary-button" type="submit" disabled={disabled || !invoices || !bank}>
-          {isSubmitting ? <LoaderCircle size={16} className="animate-spin" /> : <Upload size={16} />}
-          {isSubmitting ? 'Reconciling…' : 'Run reconciliation'}
+        {onCancel && <button type="button" className="dashboard-button" disabled={disabled || preparing} onClick={onCancel}>Cancel</button>}
+        <button className="dashboard-button primary-button" type="submit" disabled={disabled || preparing || !invoices.length || !bank.length}>
+          <Upload size={16} />{isSubmitting || preparing ? 'Reconciling…' : 'Run reconciliation'}
         </button>
       </div>
     </form>
@@ -137,10 +160,10 @@ export function UploadModal({ isOpen, onClose, ...form }: UploadFormProps & { is
   if (!isOpen) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="upload-dialog-title">
-      <div className="animate-backdrop-in fixed inset-0 bg-slate-900/35" onClick={() => { if (!form.isSubmitting) onClose(); }} />
+      <div className="animate-backdrop-in fixed inset-0 bg-black/60" onClick={() => { if (!form.isSubmitting) onClose(); }} />
       <div className="dashboard-panel animate-modal-in relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-xl overflow-y-auto overscroll-contain shadow-2xl">
         <header className="panel-heading">
-          <div><h2 id="upload-dialog-title">New reconciliation run</h2><p>Add an invoice register and its corresponding bank statement.</p></div>
+          <div><h2 id="upload-dialog-title">New reconciliation run</h2><p>Add invoice documents and the corresponding bank statement.</p></div>
           <button type="button" className="icon-button" data-dialog-focus aria-label="Close upload dialog" disabled={form.isSubmitting} onClick={onClose}><X size={20} /></button>
         </header>
         <UploadForm {...form} onCancel={onClose} />

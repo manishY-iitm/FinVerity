@@ -17,7 +17,7 @@ import {
   ReconciliationResultV2,
 } from '../types/contract';
 import { generateFollowUp, generateFollowUpV2 } from '../lib/api';
-import { getSafeWhatsAppHref, isMsmeOverdue } from '../lib/format';
+import { formatINR, getSafeWhatsAppHref, isMsmeOverdue } from '../lib/format';
 
 interface FollowUpGeneratorProps {
   record: ReconciliationResult | ReconciliationResultV2;
@@ -47,6 +47,7 @@ export function FollowUpGenerator({ record, onDraftSaved }: FollowUpGeneratorPro
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [confirmHandoff, setConfirmHandoff] = useState(false);
 
   // Reset generator state whenever user switches to another row
   useEffect(() => {
@@ -56,12 +57,14 @@ export function FollowUpGenerator({ record, onDraftSaved }: FollowUpGeneratorPro
     setDraft(null);
     setError(null);
     setCopied(false);
+    setConfirmHandoff(false);
   }, [record.result_id, record.days_overdue]);
 
   const handleGenerate = async () => {
     setIsLoading(true);
     setError(null);
     setCopied(false);
+    setConfirmHandoff(false);
 
     try {
       const response =
@@ -113,6 +116,8 @@ export function FollowUpGenerator({ record, onDraftSaved }: FollowUpGeneratorPro
   };
 
   const safeWaHref = getSafeWhatsAppHref(draft?.wa_link);
+  const whatsapp = safeWaHref ? new URL(safeWaHref) : null;
+  whatsapp?.searchParams.set('text', draft?.whatsapp_text ?? '');
 
   return (
     <div className="space-y-3.5 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
@@ -128,6 +133,12 @@ export function FollowUpGenerator({ record, onDraftSaved }: FollowUpGeneratorPro
         </div>
       </div>
 
+      <dl className="draft-context">
+        <div><dt>Invoices</dt><dd>{record.invoice_ids.join(', ') || '—'}</dd></div>
+        <div><dt>Expected</dt><dd>{formatINR(record.amount_expected)}</dd></div>
+        <div><dt>Recorded payment</dt><dd>{formatINR(record.amount_received)}</dd></div>
+        <div><dt>Variance</dt><dd>{formatINR(record.variance_amount)}</dd></div>
+      </dl>
       <div className="space-y-2.5">
         <div>
           <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -262,31 +273,31 @@ export function FollowUpGenerator({ record, onDraftSaved }: FollowUpGeneratorPro
                 )}
               </button>
 
-              {safeWaHref ? (
-                <a
-                  href={safeWaHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="dashboard-button primary-button"
-                >
-                  <MessageCircle className="h-3.5 w-3.5" />
-                  Open in WhatsApp
-                  <ExternalLink className="h-3 w-3 opacity-80" />
-                </a>
-              ) : null}
+              {whatsapp && activeChannel === 'whatsapp' && (
+                <button type="button" className="dashboard-button primary-button" onClick={() => setConfirmHandoff(true)} aria-expanded={confirmHandoff}>
+                  <MessageCircle size={14} /> Open in WhatsApp
+                </button>
+              )}
             </div>
           </div>
 
-          {activeChannel === 'email' ? (
-            <div className="rounded-md bg-slate-50 px-3 py-2 text-xs">
-              <span className="font-semibold text-slate-500">Subject: </span>
-              <span className="font-medium text-slate-900">{draft.subject}</span>
+          {activeChannel === 'email' && (
+            <label className="draft-field">Subject<input value={draft.subject} onChange={(event) => setDraft({ ...draft, subject: event.target.value })} /></label>
+          )}
+          <label className="draft-field">{activeChannel === 'whatsapp' ? 'WhatsApp draft' : 'Email draft'}
+            <textarea rows={7} value={activeChannel === 'whatsapp' ? draft.whatsapp_text : draft.email_text} onChange={(event) => {
+              setConfirmHandoff(false);
+              setCopied(false);
+              setDraft(activeChannel === 'whatsapp' ? {...draft, whatsapp_text: event.target.value} : {...draft, email_text: event.target.value});
+            }} data-lenis-prevent />
+          </label>
+          {confirmHandoff && whatsapp && activeChannel === 'whatsapp' && (
+            <div className="handoff-confirm" role="status">
+              <p>Open WhatsApp with this edited draft? Review the recipient and send it there.</p>
+              <button type="button" className="dashboard-button" onClick={() => setConfirmHandoff(false)}>Cancel</button>
+              <a href={whatsapp.href} target="_blank" rel="noopener noreferrer" className="dashboard-button primary-button" onClick={() => setConfirmHandoff(false)}>Continue to WhatsApp <ExternalLink size={14} /></a>
             </div>
-          ) : null}
-
-          <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-slate-50/60 p-3 font-sans text-[13px] leading-relaxed text-slate-800">
-            {activeChannel === 'whatsapp' ? draft.whatsapp_text : draft.email_text}
-          </pre>
+          )}
         </div>
       ) : null}
     </div>

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
   ChartNoAxesCombined, ChevronRight, ClipboardList, History, Landmark, LayoutDashboard,
-  ListChecks, Menu, MessageSquareText, ShieldCheck, TriangleAlert, X,
+  Bell, ListChecks, Menu, Plus, Search, Settings, MessageSquareText, ShieldCheck, TriangleAlert, X,
 } from 'lucide-react';
+import type { RunPeriod } from '../lib/overview';
 import type { WorkspacePage } from '../lib/workspace';
 
 const groups = [
@@ -13,7 +14,7 @@ const groups = [
       { page: 'invoices', label: 'Invoices', icon: ClipboardList },
       { page: 'bank', label: 'Bank statements', icon: Landmark },
       { page: 'reconciliation', label: 'Reconciliation', icon: ListChecks },
-      { page: 'exceptions', label: 'Exceptions', icon: TriangleAlert },
+      { page: 'exceptions', label: 'Discrepancies', icon: TriangleAlert },
       { page: 'follow-ups', label: 'Follow-ups', icon: MessageSquareText },
     ],
   },
@@ -21,7 +22,8 @@ const groups = [
     name: 'Insights',
     links: [
       { page: 'reports', label: 'Reports & analytics', icon: ChartNoAxesCombined },
-      { page: 'audit', label: 'Audit trail', icon: History },
+      { page: 'audit', label: 'Activity history', icon: History },
+      { page: 'settings', label: 'Settings', icon: Settings },
     ],
   },
 ] as const;
@@ -31,7 +33,7 @@ const pageNames = new Map<WorkspacePage, string>(pages.map(({ page, label }) => 
 
 export function readWorkspacePage(): WorkspacePage {
   const value = window.location.hash.slice(1).split('?')[0] as WorkspacePage;
-  return pageNames.has(value) ? value : 'overview';
+  return value === 'welcome' || pageNames.has(value) ? value : 'overview';
 }
 
 function Brand() {
@@ -76,10 +78,15 @@ const healthLabels = {
   offline: 'API offline',
 };
 
-export function Header({ page, health, onRefresh }: {
+export function Header({ page, health, onRefresh, onSearch, period, onPeriod, onNew, busy }: {
   page: WorkspacePage;
   health: keyof typeof healthLabels;
   onRefresh: () => void;
+  onSearch: () => void;
+  period: RunPeriod;
+  onPeriod: (period: RunPeriod) => void;
+  onNew: () => void;
+  busy: boolean;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -115,10 +122,20 @@ export function Header({ page, health, onRefresh }: {
         <ChevronRight size={14} aria-hidden="true" />
         <strong>{pageNames.get(page)}</strong>
       </div>
+      <div className="header-actions">
+        <button type="button" className="dashboard-button header-search" onClick={onSearch} aria-label="Search workspace"><Search size={16} /><span>Search</span></button>
+        <label className="header-period"><span className="sr-only">Saved run date range</span>
+          <select value={period} onChange={(event) => onPeriod(event.target.value as RunPeriod)} title="Filter saved runs and payment comparisons">
+            <option value="all">All run dates</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last year</option>
+          </select>
+        </label>
+        <a href="#audit" className="icon-button header-activity" aria-label="Open recent activity"><Bell size={18} /></a>
+        {page !== 'overview' && page !== 'bank' && <button type="button" className="dashboard-button primary-button header-new" onClick={onNew} disabled={busy} aria-label="New run"><Plus size={17} /><span>New run</span></button>}
       <button className="health-button" data-health={health} aria-label={`${healthLabels[health]}. Check API connection`} type="button" onClick={onRefresh}>
         <span className="health-dot" aria-hidden="true" />
         <span role="status">{healthLabels[health]}</span>
       </button>
+      </div>
       <div id="mobile-workspace-nav" className="mobile-workspace-nav" hidden={!menuOpen}>
         <WorkspaceLinks page={page} onNavigate={() => setMenuOpen(false)} />
       </div>

@@ -2,7 +2,7 @@ import { ApiError } from './api';
 import type { DocumentRecord, ReconciliationResult, ReconciliationResultV2, ReconciliationSummary, RunDetailResponse, RunSummary } from '../types/contract';
 
 export type LedgerRecord = ReconciliationResult | ReconciliationResultV2;
-export type WorkspacePage = 'overview' | 'invoices' | 'bank' | 'reconciliation' | 'exceptions' | 'follow-ups' | 'reports' | 'audit';
+export type WorkspacePage = 'overview' | 'invoices' | 'bank' | 'reconciliation' | 'exceptions' | 'follow-ups' | 'reports' | 'audit' | 'settings' | 'welcome';
 export type LedgerScope = 'all' | 'matched' | 'unmatched';
 export type ExceptionScope = 'all' | 'short' | 'missing' | 'overdue';
 

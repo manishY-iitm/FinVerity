@@ -7,13 +7,14 @@ import { EmptyPanel, SourceDocuments } from './WorkspacePanels';
 import type { DocumentRecord } from '../types/contract';
 
 export function InvoiceRegister({
-  records, documents, onOpen,
+  records, documents, onOpen, initialQuery,
 }: {
   records: LedgerRecord[];
   documents: DocumentRecord[];
   onOpen: (record: LedgerRecord) => void;
+  initialQuery?: string | null;
 }) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery ?? '');
   const [status, setStatus] = useState<ReconciliationStatus | 'all'>('all');
   const inputId = useId();
   const invoices = useMemo(() => records.flatMap((row) => row.invoice_ids.map((id) => ({ id, row }))), [records]);

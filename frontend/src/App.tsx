@@ -3,6 +3,7 @@ import Lenis from 'lenis';
 import 'lenis/dist/lenis.css';
 import { AlertCircle, ArrowRight, CheckCircle2, Download, FlaskConical, LoaderCircle, Plus, X } from 'lucide-react';
 import { API_BASE_URL, getRunExportCsv } from './lib/api';
+import { runsWithinPeriod, type RunPeriod } from './lib/overview';
 import { downloadCsv, saveCsv } from './lib/csv';
 import { formatDate, isMsmeOverdue } from './lib/format';
 import { useAllocationLedger } from './lib/useAllocationLedger';
@@ -14,9 +15,14 @@ import { KpiCards } from './components/KpiCards';
 import { InvoiceRegister } from './components/InvoiceRegister';
 import { LedgerWorkspace } from './components/LedgerWorkspace';
 import { FollowUpWorkspace } from './components/FollowUpWorkspace';
-import { AllocationInvoices, AllocationOverview, AllocationWorkspace } from './components/AllocationWorkspace';
+import { AllocationInvoices } from './components/AllocationInvoices';
+import { AllocationOverview, AllocationWorkspace } from './components/AllocationWorkspace';
 import { InvestigationWorkspace } from './components/InvestigationWorkspace';
 import { LedgerAnalytics, RunAnalytics } from './components/Reports';
+import { Appearance, applyTheme, readTheme } from './components/Appearance';
+import { Welcome } from './components/Welcome';
+import { WorkspaceSearch, type SearchResult } from './components/WorkspaceSearch';
+import { RunInsights } from './components/RunInsights';
 import { AuditPanel } from './components/AuditPanel';
 import { ProofDrawer } from './components/ProofDrawer';
 import { UploadForm, UploadModal } from './components/UploadModal';
@@ -28,10 +34,12 @@ const pages: Record<WorkspacePage, { title: string; description: string }> = {
   invoices: { title: 'Invoice management', description: 'Find invoices and inspect the payment evidence from the active run.' },
   bank: { title: 'Bank statements', description: 'Upload a bank statement and its invoice register to reconcile payments.' },
   reconciliation: { title: 'Payment reconciliation', description: 'Explore matched and unmatched transactions and inspect how each result was calculated.' },
-  exceptions: { title: 'Exceptions', description: 'Review short payments, missing invoices and overdue balances.' },
+  exceptions: { title: 'Discrepancies', description: 'Review short payments, missing invoices and overdue balances.' },
   'follow-ups': { title: 'Follow-up messages', description: 'Draft email or WhatsApp messages using a reconciliation record.' },
   reports: { title: 'Reports & analytics', description: 'Compare invoiced, received and at-risk amounts for the active run.' },
-  audit: { title: 'Audit trail', description: 'Trace source documents, review decisions, draft creation and exports.' },
+  settings: { title: 'Settings', description: 'Manage this browser’s preferences and view the active connection.' },
+  welcome: { title: 'FinVerity', description: '' },
+  audit: { title: 'Activity history', description: 'Trace source documents, review decisions, draft creation and exports.' },
 };
 
 export default function App() {
@@ -42,6 +50,10 @@ export default function App() {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [selectedResultId, setSelectedResultId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [theme, setTheme] = useState(readTheme);
+  const [period, setPeriod] = useState<RunPeriod>('all');
+  const [searchOpen, setSearchOpen] = useState(false);
+  useEffect(() => { applyTheme(theme); }, [theme]);
   const frame = useRef<HTMLDivElement>(null);
 
   const currentRun = batch?.run;
@@ -65,6 +77,18 @@ export default function App() {
   const query = new URLSearchParams(route.split('?')[1]);
 
   useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        if (!hasDialog && page !== 'welcome') setSearchOpen(true);
+      }
+    };
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, [hasDialog, page]);
+
+
+  useEffect(() => {
     const motion = window.matchMedia('(prefers-reduced-motion: no-preference) and (any-pointer: fine)');
     let lenis: Lenis | undefined;
     const configure = () => {
@@ -84,6 +108,7 @@ export default function App() {
       setRoute(window.location.hash);
       setPage(readWorkspacePage());
       setSelectedResultId(null);
+      setSearchOpen(false);
       requestAnimationFrame(() => {
         window.scrollTo(0, 0);
         document.getElementById('page-title')?.focus({ preventScroll: true });
@@ -160,8 +185,9 @@ export default function App() {
     onFileChange: workspace.clearUploadError,
   };
 
+  const filteredRuns = runsWithinPeriod(runs, period);
   const runHistory = {
-    runs,
+    runs: filteredRuns,
     selected: currentRun?.run_id,
     onSelect: (id: string) => void selectRun(id),
     isBusy: busy,
@@ -179,13 +205,27 @@ export default function App() {
   const msmeCount = batch?.results.filter(({ days_overdue }) => isMsmeOverdue(days_overdue)).length ?? 0;
   const empty = <EmptyPanel title="No active reconciliation run" action={<a className="text-action" href="#overview">Go to overview <ArrowRight size={15} /></a>}>Load a demo, upload files, or select a saved run to see records here.</EmptyPanel>;
 
+  const searchResults: SearchResult[] = Object.entries(pages)
+    .filter(([key]) => key !== 'welcome')
+    .map(([key, value]) => ({ title: value.title, detail: 'Workspace', href: `#${key}` }));
+  const invoiceResults = allocationData?.records.invoices ?? batch?.results.flatMap((row) =>
+    row.invoice_ids.map((invoice_id) => ({ invoice_id, buyer_name: row.buyer_name }))) ?? [];
+  for (const row of new Map(invoiceResults.map((item) => [item.invoice_id, item])).values()) {
+    searchResults.push({ title: row.invoice_id, detail: row.buyer_name ?? 'Invoice', href: `#invoices?invoice=${encodeURIComponent(row.invoice_id)}` });
+  }
+  for (const row of allocationData?.records.bank_transactions ?? []) {
+    searchResults.push({ title: row.txn_id, detail: [row.utr, row.narration].filter(Boolean).join(' · '), href: `#reconciliation?q=${encodeURIComponent(row.txn_id)}` });
+  }
+
+  if (page === 'welcome') return <Welcome />;
+
   return (
     <>
       <div className="workspace-shell" ref={frame}>
         <button className="workspace-skip" type="button" onClick={() => document.getElementById('page-title')?.focus()}>Skip to content</button>
         <WorkspaceSidebar page={page} />
         <div className="workspace-body">
-          <Header page={page} health={health} onRefresh={() => void workspace.refreshHealth()} />
+          <Header page={page} health={health} onRefresh={() => void workspace.refreshHealth()} onSearch={() => setSearchOpen(true)} period={period} onPeriod={setPeriod} onNew={startUpload} busy={busy} />
           <main className="dashboard-main">
             <PageHeading
               {...pages[page]}
@@ -202,6 +242,14 @@ export default function App() {
                 </button>
               ) : undefined}
             />
+
+            {(page === 'overview' || page === 'reports') && (
+              <label className="mobile-run-period">Saved run dates
+                <select value={period} onChange={(event) => setPeriod(event.target.value as RunPeriod)}>
+                  <option value="all">All run dates</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last year</option>
+                </select>
+              </label>
+            )}
 
             {(batch || runs.length > 0) && (
               <div className="run-context">
@@ -263,9 +311,12 @@ export default function App() {
                     Add an invoice register and matching bank statement, or load the demo to explore a synthetic run.
                   </EmptyPanel>
                 ))}
+                <RunInsights runs={filteredRuns} events={audit?.events ?? []} />
                 <RunHistory {...runHistory} compact />
               </>
             )}
+
+            {page === 'settings' && <Appearance theme={theme} onTheme={setTheme} api={API_BASE_URL} />}
 
             {page === 'bank' && (
               <>
@@ -278,14 +329,14 @@ export default function App() {
             )}
 
             {page === 'invoices' && (blockedAllocation ?? (batch ? (
-              allocationData ? <AllocationInvoices key={viewKey} data={allocationData} documents={batch.documents} />
-                : <InvoiceRegister key={viewKey} records={batch.results} documents={batch.documents} onOpen={openRecord} />
+              allocationData ? <AllocationInvoices key={`${viewKey}:${route}`} data={allocationData} documents={batch.documents} initialInvoice={query.get('invoice')} />
+                : <InvoiceRegister key={`${viewKey}:${route}`} records={batch.results} documents={batch.documents} onOpen={openRecord} initialQuery={query.get('invoice')} />
             ) : empty))}
 
             {(page === 'reconciliation' || page === 'exceptions') && (blockedAllocation ?? (batch ? (allocationData ? (
               page === 'reconciliation' ? (
-                <AllocationWorkspace key={`${viewKey}:${route}`} data={allocationData} documents={batch.documents} initial={query.get('scope')} onReview={allocation.review} onReload={allocation.refresh} />
-              ) : <InvestigationWorkspace key={`${viewKey}:${route}`} investigation={allocationData.investigation} documents={batch.documents} initial={query.get('scope')} />
+                <AllocationWorkspace key={`${viewKey}:${route}`} data={allocationData} documents={batch.documents} initial={query.get('scope')} initialQuery={query.get('q')} onReview={allocation.review} onReload={allocation.refresh} />
+              ) : <InvestigationWorkspace key={`${viewKey}:${route}`} investigation={allocationData.investigation} data={allocationData} documents={batch.documents} initial={query.get('scope')} />
             ) : (
               <LedgerWorkspace
                 key={`${viewKey}:${route}`}
@@ -327,6 +378,7 @@ export default function App() {
         </div>
       </div>
       <ProofDrawer key={selectedRecord?.result_id ?? 'closed'} record={selectedRecord} onClose={() => setSelectedResultId(null)} onReviewUpdated={workspace.applyReview} onDraftSaved={workspace.refreshAudit} />
+      {searchOpen && <WorkspaceSearch results={searchResults} onClose={() => setSearchOpen(false)} />}
       <UploadModal {...upload} isOpen={uploadOpen} onClose={() => setUploadOpen(false)} />
     </>
   );

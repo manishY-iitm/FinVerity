@@ -67,7 +67,7 @@ export interface AllocationLedger {
 }
 
 export interface ParsedRecords {
-  invoices: { invoice_id: string; buyer_name: string; due_date: string | null; document_id: string | null }[];
+  invoices: { invoice_id: string; buyer_name: string; gstin: string | null; invoice_date: string; due_date: string | null; document_id: string | null }[];
   bank_transactions: { txn_id: string; utr: string | null; txn_date: string | null; narration: string | null; document_id: string | null }[];
 }
 

@@ -85,3 +85,8 @@ export function saveCsv(blob: Blob, filename: string): void {
   document.body.removeChild(link);
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+export function downloadRowsCsv(headers: string[], rows: (string | number)[][], filename: string) {
+  const text = [headers, ...rows].map((row) => row.map(escapeCsvCell).join(',')).join('\r\n');
+  saveCsv(new Blob([text], {type: 'text/csv;charset=utf-8;'}), filename);
+}
