@@ -556,3 +556,108 @@ def test_bordered_multipage_bank_pdf_with_right_aligned_columns_parses_locally()
     assert parsed.parse_method == "local_pdf"
     assert [str(row.amount) for row in parsed.rows] == ["59000.00", "35400.00"]
     assert "FV-001" in parsed.rows[0].narration
+
+
+@pytest.mark.parametrize("printed_amount", ["-118.00", "−118.00", "(118.00)", "118.00 119.00"])
+def test_pdf_money_rejects_negative_or_ambiguous_values(printed_amount):
+    from backend.app.api.local_documents import _money
+
+    with pytest.raises(ValueError):
+        _money(printed_amount)
+
+
+def test_import_preview_reports_duplicate_ids_before_upload(tmp_path):
+    init_db(f"sqlite:///{tmp_path / 'qa-preview.db'}")
+    with TestClient(app) as client:
+        duplicate = client.post("/api/v2/imports/preview", data={"kind": "bank_transaction"},
+                                files={"source": ("preview.csv", b"txn_id,txn_date,amount\nA,2026-12-20,100\na,2026-12-20,100\n")})
+        assert duplicate.status_code == 200, duplicate.text
+        assert duplicate.json()["errors"] == [{"line": 3, "fields": [
+            {"field": "txn_id", "message": "Duplicate ID first seen on line 2."},
+        ]}]
+        assert duplicate.json()["normalized_file"] is None
+        empty = client.post("/api/v2/imports/preview", data={"kind": "bank_transaction"},
+                            files={"source": ("preview.csv", b"txn_id,txn_date,amount\n")})
+        assert empty.status_code == 422
+        assert "no records" in empty.json()["detail"]
+
+
+def test_synthetic_website_workflow_from_upload_to_review_and_export(tmp_path, monkeypatch):
+    from backend import llm_service, security
+
+    monkeypatch.setattr(security, "STORAGE_ROOT", tmp_path / "qa-docs")
+    monkeypatch.setattr(llm_service, "_providers", lambda: iter(()))
+    init_db(f"sqlite:///{tmp_path / 'qa-workflow.db'}")
+    fixture = Path(__file__).resolve().parents[2] / "shared/demo_data/qa"
+    files = {
+        field: (filename, (fixture / filename).read_bytes(), mime)
+        for field, filename, mime in (("invoices_file", "invoices.json", "application/json"),
+                                      ("bank_file", "bank.csv", "text/csv"))
+    }
+    with TestClient(app) as client:
+        created = client.post("/api/v2/runs", files=files, data={"label": "QA upload"})
+        assert created.status_code == 200, created.text
+        run = created.json()
+        run_id = run["run"]["run_id"]
+        root = f"/api/v2/runs/{run_id}"
+        assert client.get("/api/v2/runs").json()["runs"][0]["run_id"] == run_id
+        parsed = client.get(f"{root}/records").json()
+        assert (len(parsed["invoices"]), len(parsed["bank_transactions"])) == (5, 8)
+        original = client.get(f"{root}/ledger").json()
+        invoices = {row["record_id"]: row for row in original["invoices"]}
+        assert invoices["QA-001"]["cash_allocated_paise"] == 118001
+        assert invoices["QA-002"]["cash_allocated_paise"] == 236000
+        assert invoices["QA-003"]["remaining_paise"] == 78000
+        assert invoices["QA-004"]["cash_allocated_paise"] == 0
+        assert invoices["QA-005"]["remaining_paise"] == 354000
+        assert len([d for d in original["discrepancies"] if d["code"] == "DUPLICATE_TRANSACTION"]) == 2
+        evidence = client.get(f"{root}/evidence/bank_transaction/QA-T04").json()
+        assert evidence["source"]["raw"]["amount"] == "400.00"
+        investigation = client.get(f"{root}/investigation", params={"record_id": "QA-004"}).json()
+        assert investigation["items_requiring_review"][0]["amount_paise"] == 1000
+
+        tds = next(m for m in original["matches"] if m["reason"] == "POSSIBLE_TDS")
+        review = f"{root}/matches/{tds['candidate_id']}/review"
+        decision = {"revision": original["revision"], "action": "APPROVE", "note": "Verified synthetic certificate"}
+        previewed = client.post(review, json=decision, params={"preview": "true"})
+        assert previewed.status_code == 200, previewed.text
+        assert client.get(f"{root}/ledger").json() == original
+        approved = client.post(review, json=decision)
+        assert approved.status_code == 200, approved.text
+        assert approved.json() == previewed.json()
+        assert client.post(review, json=decision).status_code == 409
+        final = approved.json()
+        for entry in final["invoices"] + final["transactions"]:
+            assert entry["original_paise"] == sum(entry[field] for field in (
+                "cash_allocated_paise", "adjustment_paise", "remaining_paise",
+            ))
+        assert sum(i["cash_allocated_paise"] for i in final["invoices"]) == sum(
+            t["cash_allocated_paise"] for t in final["transactions"]
+        )
+        partial = next(row for row in run["results"] if row["txn_id"] == "QA-T04")
+        drafted = client.post(f"/api/v2/results/{partial['db_id']}/followup",
+                              json={"tone": "polite", "language": "en"})
+        assert drafted.status_code == 200, drafted.text
+        assert "₹780.00" in drafted.json()["email_text"]
+        exported = client.get(f"{root}/export.csv", params={"view": "ledger"})
+        assert exported.status_code == 200
+        assert "ALLOCATION,QA-T05,QA-004,,58000" in exported.text
+        audits = client.get(f"{root}/audit").json()["events"]
+        assert {event["action"] for event in audits} >= {"LEDGER_APPROVE", "DRAFT_CREATED", "EXPORTED"}
+
+
+def test_negative_credit_in_pdf_is_never_allocated_as_cash():
+    import pymupdf
+    from backend.app.api.local_documents import parse_local_document
+
+    with pymupdf.open() as source:
+        page = source.new_page()
+        page.insert_text((30, 40), (
+            "Date            Description                  Debit        Credit       Balance\n"
+            "02/12/2026      Reversal QA-001              -            -118.00      3882.00\n"
+            "02/12/2026      NEFT QA-001                  -            118.00       4000.00"
+        ), fontname="cour", fontsize=8)
+        verified = verify_upload_bytes("signed-synthetic.pdf", source.tobytes())
+
+    with pytest.raises(ValueError, match="bank statement fields"):
+        parse_local_document(verified, BankCredit)

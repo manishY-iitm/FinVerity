@@ -35,6 +35,13 @@
 - [x] Reconciliation uploads and preflight parse PDF and image documents locally. The upload form accepts document passwords and optional statement date ranges. Unreadable scanned pages produce a local OCR message. The Docker backend installs Tesseract.
 - [x] Verified all six invoices in the reported sample PDF. The user's original bank statement is password-protected, so credit parsing was verified on an encrypted synthetic statement instead.
 
+
+### Website QA and synthetic upload
+
+- [x] Added a [synthetic QA batch](shared/demo_data/qa/README.md) and an integration test for upload, saved runs, amount conservation, evidence, TDS review, follow-up drafts, audit and CSV export.
+- [x] Fixed dropped PDF password and statement date options in the app's upload handler, false positive credits from negative PDF values, duplicate IDs in import previews, and a stale ledger/investigation response race.
+- [x] Local checks passed 59 backend tests and 25 subtests, 8 frontend tests, lint and build. The expanded browser smoke script covers encrypted PDFs, all nine workspace routes, three viewport widths and theme switching. It still needs a live browser run. The local browser and loopback listeners are unavailable in this sandbox.
+
 ## Antigravity (Frontend)
 
 - [x] Built complete FinVerity frontend in `frontend/` (React 18 + Vite 6 + TypeScript + Tailwind CSS v4 + `lucide-react` + `recharts`) using `VITE_API_URL=http://localhost:8000` (see `frontend/.env.example`). Start with `cd frontend && npm run dev` (port 5173).

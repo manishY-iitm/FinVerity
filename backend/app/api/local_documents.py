@@ -16,6 +16,7 @@ MAX_BANK_PAGES = 100
 MAX_INVOICE_PAGES = 25
 MAX_ROWS = 250
 MONEY = re.compile(r"(?<![\d.,])\d[\d,]*\.\d{2}(?!\d)")
+NEGATIVE_MONEY = re.compile(r"[-−–]\s*(?:₹\s*)?\d|\(\s*(?:₹\s*)?\d[\d,.]*\s*\)")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{1,2}[ /-][A-Za-z]{3,9}[ /-]\d{2,4}")
 
 
@@ -42,13 +43,15 @@ def _date(value):
 
 
 def _money(value):
+    if NEGATIVE_MONEY.search(value):
+        raise ValueError("Negative amounts cannot be imported as positive money.")
     normalized = value.strip().replace(",", "").replace("₹", "").strip()
     if re.fullmatch(r"\d+(?:\.\d{1,2})?", normalized):
         return Decimal(normalized)
-    match = MONEY.search(value)
-    if not match:
-        raise ValueError("Missing amount.")
-    return Decimal(match.group().replace(",", ""))
+    matches = MONEY.findall(value)
+    if len(matches) != 1:
+        raise ValueError("Expected one unambiguous amount.")
+    return Decimal(matches[0].replace(",", ""))
 
 
 def _left_column(line: str) -> str:
@@ -188,7 +191,7 @@ PAGE_CHROME = re.compile(
 
 def _assign_bank_word(row, field, text):
     if field in {"debit", "credit", "balance"}:
-        if MONEY.fullmatch(text) or re.fullmatch(r"[-–—]+", text):
+        if MONEY.fullmatch(text) or NEGATIVE_MONEY.search(text) or re.fullmatch(r"[-–—]+", text):
             row[field] = f"{row.get(field, '')} {text}".strip()
         return
     row[field] = f"{row.get(field, '')} {text}".strip()
@@ -236,7 +239,7 @@ def _bank_words(page, previous_columns):
             rows.append(current)
             for x0, _y0, x1, _y1, text, *_ in line[1:]:
                 numeric_cols = [col for col in ("debit", "credit", "balance") if col in bounds]
-                if MONEY.fullmatch(text) and numeric_cols:
+                if (MONEY.fullmatch(text) or NEGATIVE_MONEY.search(text)) and numeric_cols:
                     first_num_left = bounds[numeric_cols[0]][0]
                     if x1 > first_num_left:
                         target = min(numeric_cols, key=lambda col: abs(x1 - bounds[col][3]))

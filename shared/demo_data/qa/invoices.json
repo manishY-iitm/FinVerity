@@ -1,0 +1,7 @@
+[
+  {"invoice_id":"QA-001","buyer_name":"Cedar Circuit Works","invoice_date":"2026-12-01","due_date":"2026-12-08","taxable_amount":"1000.01","gst_amount":"180.00"},
+  {"invoice_id":"QA-002","buyer_name":"Indigo Cable Tools","invoice_date":"2026-12-01","due_date":"2026-12-08","taxable_amount":"2000.00","gst_amount":"360.00"},
+  {"invoice_id":"QA-003","buyer_name":"Marigold Crate Co","invoice_date":"2026-12-01","due_date":"2026-12-08","taxable_amount":"1000.00","gst_amount":"180.00"},
+  {"invoice_id":"QA-004","buyer_name":"Lotus Bearing Labs","invoice_date":"2026-12-01","due_date":"2026-12-08","taxable_amount":"500.00","gst_amount":"90.00"},
+  {"invoice_id":"QA-005","buyer_name":"Mango Hydraulic Tools","invoice_date":"2026-12-01","due_date":"2026-12-08","taxable_amount":"3000.00","gst_amount":"540.00"}
+]

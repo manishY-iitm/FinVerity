@@ -1,0 +1,9 @@
+txn_id,utr,txn_date,narration,payer_name,amount,credit_note_amount
+QA-T01,QATEST01,2026-12-10,NEFT QA-001,Cedar Circuit Works,1180.01,0
+QA-T02,QATEST02,2026-12-11,NEFT QA-002,Indigo Cable Tools,900.25,0
+QA-T03,QATEST03,2026-12-12,NEFT QA-002,Indigo Cable Tools,1459.75,0
+QA-T04,QATEST04,2026-12-13,NEFT QA-003,Marigold Crate Co,400.00,0
+QA-T05,QATEST05,2026-12-14,NEFT QA-004,Lotus Bearing Labs,580.00,0
+QA-T06,QATEST06,2026-12-15,NEFT unassigned,Unknown Deposit,123.45,0
+QA-T07,QADUP001,2026-12-16,NEFT unknown,Unidentified Payment,111.22,0
+QA-T08,qadup001,2026-12-16,NEFT unknown,Unidentified Payment,111.22,0

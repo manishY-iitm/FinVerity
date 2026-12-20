@@ -183,8 +183,8 @@ export default function App() {
   }
 
   const upload = {
-    onSubmit: async (invoices: File, bank: File, label: string) => {
-      const ok = await workspace.upload(invoices, bank, label);
+    onSubmit: async (...args: Parameters<typeof workspace.upload>) => {
+      const ok = await workspace.upload(...args);
       if (ok) {
         setUploadOpen(false);
         setSelectedResultId(null);

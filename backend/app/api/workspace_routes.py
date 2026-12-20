@@ -198,6 +198,8 @@ def preview_import(kind: Annotated[Literal["invoice", "bank_transaction"], Form(
             return {"columns": [], "mapping": {}, "records": [row.model_dump(mode="json") for row in parsed.rows],
                     "errors": [], "normalized_file": [row.model_dump(mode="json") for row in parsed.rows]}
         rows = _tabular_rows(verified.data, ".csv")
+        if not rows:
+            raise ValueError("The CSV contains headers but no records.")
         if len(rows) > 250:
             raise ValueError("Preview supports up to 250 records.")
         columns = list(rows[0][1]) if rows else []
@@ -216,10 +218,19 @@ def preview_import(kind: Annotated[Literal["invoice", "bank_transaction"], Form(
             raise ValueError("Mapping keys must be canonical fields and values must be source column names.")
         selected.update(explicit)
         values, errors = [], []
+        key = "invoice_id" if kind == "invoice" else "txn_id"
+        first_seen = {}
         for line, row in rows:
             try:
                 item = adapter.model_validate({field: row[col].strip() for field, col in selected.items()
                                                if row[col].strip()})
+                row_key = getattr(item, key).casefold()
+                if row_key in first_seen:
+                    errors.append({"line": line, "fields": [
+                        {"field": key, "message": f"Duplicate ID first seen on line {first_seen[row_key]}."},
+                    ]})
+                    continue
+                first_seen[row_key] = line
                 values.append(item.model_dump(mode="json"))
             except ValidationError as exc:
                 errors.append({"line": line, "fields": [

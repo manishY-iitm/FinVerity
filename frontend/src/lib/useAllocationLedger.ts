@@ -10,6 +10,23 @@ export interface AllocationData {
   investigation: Investigation;
 }
 
+export async function loadRevisionPair(
+  initial: AllocationLedger,
+  loadLedger: () => Promise<AllocationLedger>,
+  loadInvestigation: () => Promise<Investigation>,
+) {
+  let ledger = initial;
+  let investigation = await loadInvestigation();
+  for (let retry = 0; ledger.revision !== investigation.revision && retry < 3; retry++) {
+    if (ledger.revision < investigation.revision) ledger = await loadLedger();
+    else investigation = await loadInvestigation();
+  }
+  if (ledger.revision !== investigation.revision) {
+    throw new Error('The ledger changed while loading. Retry to view its current revision.');
+  }
+  return { ledger, investigation };
+}
+
 type Snapshot =
   | { runId: string; state: 'ready'; data: AllocationData }
   | { runId: string; state: 'legacy' }
@@ -35,10 +52,11 @@ export function useAllocationLedger(runId: string | undefined, onReviewed: () =>
         return;
       }
       try {
-        const [records, investigation] = await Promise.all([getParsedRecords(id), getInvestigation(id)]);
-        if (ledger.revision !== investigation.revision) ledger = await getAllocationLedger(id);
-        if (ledger.revision !== investigation.revision) throw new Error('The ledger changed while loading. Retry to view its current revision.');
-        if (active) setSnapshot({ runId: id, state: 'ready', data: { ledger, records, investigation } });
+        const [records, pair] = await Promise.all([
+          getParsedRecords(id),
+          loadRevisionPair(ledger, () => getAllocationLedger(id), () => getInvestigation(id)),
+        ]);
+        if (active) setSnapshot({ runId: id, state: 'ready', data: { records, ...pair } });
       } catch (failure) {
         if (active) setSnapshot({ runId: id, state: 'error', message: messageFor(failure, 'Could not load ledger records and evidence.') });
       }

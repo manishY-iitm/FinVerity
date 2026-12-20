@@ -49,4 +49,4 @@ jobs:
         if: always()
         with:
           name: finverity-browser-smoke
-          path: /tmp/finverity-smoke.png
+          path: /tmp/finverity-smoke-*.png
