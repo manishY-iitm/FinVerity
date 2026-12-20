@@ -97,3 +97,20 @@
   .workspace-workbench .allocation-tabs { padding-inline: 9px; }
   .workspace-workbench .allocation-tabs button { padding-inline: 7px; }
 }
+.workbench-evidence-description { color: var(--muted); font-size: 13px; line-height: 1.55; padding: 0 15px 13px; }
+.workbench-evidence-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 13px; margin-top: 12px; }
+.workbench-list-empty { padding: 5px 8px; color: #6b6054; font-size: 13px; }
+.workspace-evidence-body .section-heading h3 { font-size: 14px; font-weight: 650; margin-bottom: 5px; }
+
+.followup-evidence { --fill-accent: #ffb183; --on-accent: #21170e; }
+.followup-evidence-content { padding: 0 12px 12px; }
+.followup-evidence-content :is(.bg-white, .bg-slate-100, .bg-slate-50\/70) { background: var(--lift); }
+.followup-evidence-content :is(.border-slate-200, .border-slate-100) { border-color: var(--border); }
+.followup-evidence-content :is(.text-slate-500, .text-slate-600, .text-slate-700, .text-slate-800) { color: var(--muted); }
+.followup-evidence-content .text-slate-900 { color: var(--ink); }
+.followup-evidence-content :is(.text-teal-700, .text-emerald-600) { color: var(--accent-dark); }
+.workspace-inline-evidence .followup-evidence-content button[aria-pressed="true"] {
+  background: var(--fill-accent); color: var(--on-accent);
+}
+.followup-evidence-content button[aria-pressed="true"] svg { color: currentColor; }
+.followup-evidence-content .bg-rose-50 { background: #482c2b; color: #ffd3ce; }

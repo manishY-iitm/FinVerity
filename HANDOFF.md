@@ -53,4 +53,6 @@
 
 - [x] Applied the invoice workbench styling to Overview and Reconciliation using shared summary, list, and detail components. The reconciliation table and candidate review remain available. Verified the live demo, evidence navigation and responsive layouts from 320px to 1440px.
 
+- [x] Matched Discrepancies and Follow-ups to the shared workspace split view. Verified filtered evidence, linked draft generation, editing and handoff against the isolated demo API, plus mobile stacking and dark and light accessibility checks.
+
 ## BLOCKERS / CONTRACT REQUESTS

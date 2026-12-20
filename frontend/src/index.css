@@ -195,7 +195,7 @@ button:disabled, select:disabled { cursor: not-allowed; }
 .workspace-table td { border-bottom: 1px solid var(--border-subtle); vertical-align: middle; }
 .workspace-table tr:last-child td { border-bottom: 0; }
 .workspace-table tbody tr:hover { background: #f7faf9; }
-.workspace-table small, .document-list small, .follow-up-list small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
+.workspace-table small, .document-list small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
 .table-action { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-dark); text-align: left; font-weight: 625; }
 .table-action > span { max-width: 300px; overflow-wrap: anywhere; }
 .table-action svg { flex-shrink: 0; }
@@ -242,15 +242,14 @@ button:disabled, select:disabled { cursor: not-allowed; }
 .document-list strong { overflow-wrap: anywhere; font-weight: 620; }
 .document-list .source-badge { flex-shrink: 0; }
 
-.workbench-grid { display: grid; grid-template-columns: minmax(235px, .85fr) minmax(0, 1.15fr); gap: 14px; align-items: start; }
-.workbench-grid .workspace-search { max-width: none; }
-.follow-up-list { max-height: 490px; overflow-y: auto; overscroll-behavior: contain; }
-.follow-up-list li { border-top: 1px solid var(--border-subtle); }
-.follow-up-list button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 8px 12px; color: var(--ink); font-size: 12px; text-align: left; }
-.follow-up-list button:hover, .follow-up-list button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-dark); }
-.follow-up-list button:focus-visible { outline-offset: -2px; }
-.follow-up-list strong { font-weight: 630; overflow-wrap: anywhere; }
-.composer-panel > div { margin: 0 13px 13px; }
+
+
+
+
+
+
+
+
 
 .bank-upload-form { padding: 0 17px 17px; }
 .upload-file-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
@@ -327,8 +326,8 @@ button:disabled, select:disabled { cursor: not-allowed; }
   .mobile-workspace-nav { display: block; position: absolute; inset: var(--header-height) auto auto 8px; width: min(255px, calc(100vw - 16px)); max-height: calc(100dvh - var(--header-height) - 10px); overflow: auto; padding: 12px; background: #fff; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 24px #18312f26; }
   .dashboard-main { gap: 13px; padding: 19px 13px 30px; }
   .dashboard-button, .nav-group a { min-height: 42px; }
-  .workbench-grid { grid-template-columns: minmax(0, 1fr); }
-  .follow-up-list { max-height: 252px; }
+
+
 }
 @media (max-width: 530px) {
   .page-heading { flex-direction: column; align-items: flex-start; }

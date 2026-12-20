@@ -337,7 +337,7 @@ export default function App() {
             {(page === 'reconciliation' || page === 'exceptions') && (blockedAllocation ?? (batch ? (allocationData ? (
               page === 'reconciliation' ? (
                 <AllocationWorkspace key={`${viewKey}:${route}`} data={allocationData} documents={batch.documents} initial={query.get('scope')} initialQuery={query.get('q')} onReview={allocation.review} onReload={allocation.refresh} />
-              ) : <InvestigationWorkspace key={`${viewKey}:${route}`} investigation={allocationData.investigation} data={allocationData} documents={batch.documents} initial={query.get('scope')} />
+              ) : <InvestigationWorkspace key={`${viewKey}:${route}`} investigation={allocationData.investigation} data={allocationData} documents={batch.documents} initial={query.get('scope')} initialRecord={query.get('record')} />
             ) : (
               <LedgerWorkspace
                 key={`${viewKey}:${route}`}

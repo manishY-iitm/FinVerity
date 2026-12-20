@@ -95,7 +95,7 @@
 .workspace-mark { color: var(--on-accent); background: var(--fill-accent); }
 .nav-group a { color: var(--muted); }
 .nav-group a[aria-current="page"], .ledger-tabbar button[aria-pressed="true"], .legend-button:hover,
-.follow-up-list button:hover, .follow-up-list button[aria-pressed="true"], .theme-choices button[aria-pressed="true"] {
+.theme-choices button[aria-pressed="true"] {
   background: var(--accent-soft); color: var(--accent-dark);
 }
 .run-context, .workspace-table th, .ledger-tabbar button span, .source-badge, .status-chip, .upload-dropzone {
